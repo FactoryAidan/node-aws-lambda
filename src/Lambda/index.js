@@ -5,10 +5,12 @@ import {
 	// GetFunctionCommand,
 	waitUntilFunctionUpdated,
 } from '@aws-sdk/client-lambda';
+import FS from 'fs/promises';
 import Paths from '../Helpers/Paths/index.js';
 import Zip from '../Helpers/Zip/index.js';
 import Env from './Env/index.js';
 import 'dotenv/config';
+import { Console } from 'console';
 
 class Lambda {
 
@@ -243,6 +245,46 @@ class Lambda {
 	//	@return 		{*}			Proxies the value returned from the handler.
 	async execute(handler,event={},context={}){
 		return await handler(event,context);
+	}
+
+	async setupLocal(){
+		const promises = [];
+
+		promises.push(this._writeFile('./.env',`
+########################
+# IAM User Credentials #
+########################
+AWS_ACCESS_KEY_ID=YOUR_20_CHARACTER_ID
+AWS_SECRET_ACCESS_KEY=YOUR_40_CHARACTER_KEY
+
+############
+# DEFAULTS #
+############
+AWS_REGION=us-east-2
+
+####################
+# LAMBDA SPECIFICS #
+####################
+AWS_LAMBDA_NAME=test_internet_subnet
+AWS_LAMBDA_SOURCE_DIR=./tests
+AWS_LAMBDA_IGNORE_SOURCE_PATTERNS=.DS_store,.env,.git		
+		`.trim()));
+
+		promises.push(this._writeFile('./.env.lambda',`
+TEST_ENV_KEY=test-env-value
+		`.trim()));
+
+		return Promise.all(promises);
+	}
+
+	async _writeFile(pathfilename,data){
+		return FS.access(pathfilename).then(function(){
+			console.log(`🙅 File Exists Already. Will not overwrite: ${pathfilename}`);
+		},function(error){
+			return FS.writeFile(pathfilename,data).then(function(){
+				console.log(`✅ Created local file: ${pathfilename}`);
+			});
+		});
 	}
 
 };

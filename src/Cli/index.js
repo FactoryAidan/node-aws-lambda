@@ -14,9 +14,15 @@ switch( argv.do ){
 	case 'execute':
 		console.log('🎬 Starting Lambda Function Update...');
 		Lambda.execute().then(response=>{
-			console.log('🏁 Lambda Function Exeution Complete.');
+			console.log('🏁 Lambda Function Execution Complete.');
+		});
+		break;
+	case 'setupLocal':
+		console.log('👷 Initial setup of local Lambda Function files...');
+		Lambda.setupLocal().then(response=>{
+			console.log('🏁 Lambda Function local setup complete.');
 		});
 		break;
 	default:
-		console.log("🚨 Whoops! Acceptable '--do' values are: deploy|execute");
+		console.log("🚨 Whoops! Acceptable '--do' values are: deploy|execute|setupLocal");
 }//switch
