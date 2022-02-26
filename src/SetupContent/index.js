@@ -69,7 +69,7 @@ AWS_REGION=us-east-2
 ####################
 AWS_LAMBDA_NAME=test_internet_subnet
 AWS_LAMBDA_SOURCE_DIR=./tests
-AWS_LAMBDA_IGNORE_SOURCE_PATTERNS=.DS_store,.env,.git,local.*
+AWS_LAMBDA_IGNORE_SOURCE_PATTERNS=.DS_store,.env,.git,local.
 `.trim();
 
 export const dotEnvLambda = `
