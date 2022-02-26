@@ -1,0 +1,32 @@
+{
+  "name": "@factoryaidan/aws-lambda",
+  "version": "0.0.1",
+  "description": "A package to locally develop & test code meant to run as an AWS Lambda... and then easily deploy that code.",
+  "main": "cli.js",
+  "type": "module",
+  "scripts": {
+    "test_01": "node --experimental-json-modules ./tests/index.js;",
+    "test_02": "node-aws-lambda --do=deploy"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://FactoryAidan@bitbucket.org/FactoryAidan/aws-lambda.git"
+  },
+  "author": "FactoryAidan",
+  "license": "ISC",
+  "homepage": "https://bitbucket.org/FactoryAidan/aws-lambda/src",
+  "dependencies": {
+    "@aws-sdk/client-lambda": "^3.52.0",
+    "adm-zip": "^0.5.9",
+    "dotenv": "^16.0.0",
+    "mime-types": "^2.1.34",
+    "yargs": "^16.2.0"
+  },
+  "bin": {
+    "node-aws-lambda": "cli.js"
+  },
+  "engines": {
+    "node": ">=14.0.0",
+    "npm": ">=6.0.0"
+  }
+}

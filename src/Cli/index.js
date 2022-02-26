@@ -1,0 +1,22 @@
+import yargs from 'yargs';
+import {hideBin} from 'yargs/helpers';
+const argv	=	yargs( hideBin(process.argv) ).argv;
+
+import Lambda from '../Lambda/index.js';
+
+switch( argv.do ){
+	case 'deploy':
+		console.log('🎬 Starting Lambda Function Update...');
+		Lambda.deploy().then(response=>{
+			console.log('🏁 Lambda Update Function Complete.');
+		});
+		break;
+	case 'execute':
+		console.log('🎬 Starting Lambda Function Update...');
+		Lambda.execute().then(response=>{
+			console.log('🏁 Lambda Function Exeution Complete.');
+		});
+		break;
+	default:
+		console.log("🚨 Whoops! Acceptable '--do' values are: deploy|execute");
+}//switch
