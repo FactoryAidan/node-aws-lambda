@@ -9,6 +9,7 @@ import FS from 'fs/promises';
 import Paths from '../Helpers/Paths/index.js';
 import Zip from '../Helpers/Zip/index.js';
 import Env from './Env/index.js';
+import SetupContent from '../SetupContent/index.js';
 import 'dotenv/config';
 import { Console } from 'console';
 
@@ -250,29 +251,11 @@ class Lambda {
 	async setupLocal(){
 		const promises = [];
 
-		promises.push(this._writeFile('./.env',`
-########################
-# IAM User Credentials #
-########################
-AWS_ACCESS_KEY_ID=YOUR_20_CHARACTER_ID
-AWS_SECRET_ACCESS_KEY=YOUR_40_CHARACTER_KEY
-
-############
-# DEFAULTS #
-############
-AWS_REGION=us-east-2
-
-####################
-# LAMBDA SPECIFICS #
-####################
-AWS_LAMBDA_NAME=test_internet_subnet
-AWS_LAMBDA_SOURCE_DIR=./tests
-AWS_LAMBDA_IGNORE_SOURCE_PATTERNS=.DS_store,.env,.git		
-		`.trim()));
-
-		promises.push(this._writeFile('./.env.lambda',`
-TEST_ENV_KEY=test-env-value
-		`.trim()));
+		promises.push(this._writeFile('./.env',					SetupContent.dotEnv));
+		promises.push(this._writeFile('./.env.lambda',			SetupContent.dotEnvLambda));
+		promises.push(this._writeFile('./index.js',				SetupContent.indexJs));
+		promises.push(this._writeFile('./local.event.json',		SetupContent.eventJson));
+		promises.push(this._writeFile('./local.context.json',	SetupContent.contextJson));
 
 		return Promise.all(promises);
 	}
