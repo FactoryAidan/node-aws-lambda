@@ -79,7 +79,7 @@ class Lambda {
 		);
 
 		//	Update configuration
-		console.log('🚀', 'updating function configuration');
+		console.log('🚀', 'Updating function configuration');
 		await this._updateFunctionConfiguration({
 			FunctionName	:	this.function_name,
 		});
