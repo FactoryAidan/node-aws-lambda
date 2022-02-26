@@ -21,6 +21,7 @@ class Lambda {
 			'.env',
 			'.git',
 			'node_modules',
+			'local.',
 		],
 		lambda	:	{
 		//	Related to Layer
