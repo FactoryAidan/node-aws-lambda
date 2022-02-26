@@ -12,7 +12,7 @@ switch( argv.do ){
 		});
 		break;
 	case 'execute':
-		console.log('🎬 Starting Lambda Function Update...');
+		console.log('🎬 Starting Lambda Function Execution...');
 		Lambda.execute().then(response=>{
 			console.log('🏁 Lambda Function Execution Complete.');
 		});

@@ -244,7 +244,12 @@ class Lambda {
 	//	@param	event	{Object}	The event payload being fed into the Lambda function.
 	//	@param	context	{Object}	The execition context being fed intot he Lambda function.
 	//	@return 		{*}			Proxies the value returned from the handler.
-	async execute(handler,event={},context={}){
+	async execute(){
+		const {handler} = await import(`${process.env.INIT_CWD}/index.js`);
+		const event = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/local.event.json`));
+		const context = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/local.context.json`));
+		console.log('event',event);
+		console.log('context',context);
 		return await handler(event,context);
 	}
 
