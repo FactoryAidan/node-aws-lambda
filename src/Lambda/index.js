@@ -20,7 +20,6 @@ class Lambda {
 			'.DS_Store',
 			'.env',
 			'.git',
-			'node_modules',
 			'local.',
 		],
 		lambda	:	{

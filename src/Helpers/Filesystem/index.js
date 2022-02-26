@@ -4,8 +4,12 @@ export function listRecursive(start_path='.',ignore_patterns){
 	const file_list	=	[];
 	FS.readdirSync(start_path).forEach(function(filename){
 
-		//	Skip ignored filename strings.
-		if( ignore_patterns.indexOf(filename) != -1 )	return;
+		//	Skip ignored filename patterns.
+		const is_file_ignored = ignore_patterns.some(function(pattern){
+			const regex = new RegExp(pattern);
+			return regex.test(filename);
+		});
+		if( is_file_ignored )	return;
 
 		const pathfilename	=	[start_path,filename].join('/');
 		const stat			=	FS.statSync(pathfilename);
