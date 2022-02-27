@@ -6,12 +6,15 @@ import {
 	waitUntilFunctionUpdated,
 } from '@aws-sdk/client-lambda';
 import FS from 'fs/promises';
+import {fileURLToPath} from 'url';
+import path from 'path';
 import Paths from '../Helpers/Paths/index.js';
 import Zip from '../Helpers/Zip/index.js';
-import Env from './Env/index.js';
-import SetupContent from '../SetupContent/index.js';
+import failsafeImport from '../Helpers/Import/index.js'
 import 'dotenv/config';
-import { Console } from 'console';
+
+const {default: UpdateFunctionConfigurationCommandInput} = await failsafeImport(`${process.env.INIT_CWD}/lambda.config.js`);
+// console.log(UpdateFunctionConfigurationCommandInput);
 
 class Lambda {
 
@@ -20,23 +23,20 @@ class Lambda {
 			'.DS_Store',
 			'.env',
 			'.git',
-			'local.',
+			'lambda.',
+			'package.lock',
+			'test.',
 		],
-		lambda	:	{
-		//	Related to Layer
-			compatible_runtimes	:	['nodejs14.x'],
-			layer_name			:	Paths.real_cwd.basename,
-		//	Related to Function
-			function_name		:	Paths.real_cwd.basename,
-		},
 		source_directory			:	Paths.real_cwd.relative,
 	};
 
 	constructor(){
+		const ignore_patterns	=	this.defaults.ignore_patterns.concat(process.env.AWS_LAMBDA_IGNORE_SOURCE_PATTERNS?.split(','));
+		this.ignore_patterns	=	ignore_patterns.filter(_=>_);
 		this.source_directory	=	process.env.AWS_LAMBDA_SOURCE_DIR || '.';
 		this.function_name		=	process.env.AWS_LAMBDA_NAME || Paths.real_cwd.basename;
-		this.ignore_patterns	=	process.env.AWS_LAMBDA_IGNORE_SOURCE_PATTERNS?.split(',') || this.defaults.ignore_patterns;
 		this.client				=	this._getClient();
+		this.config				=	UpdateFunctionConfigurationCommandInput;
 	}
 
 	static from(){
@@ -80,9 +80,7 @@ class Lambda {
 
 		//	Update configuration
 		console.log('🚀', 'Updating function configuration');
-		await this._updateFunctionConfiguration({
-			FunctionName	:	this.function_name,
-		});
+		await this._updateFunctionConfiguration();
 
 		//	Middle-check: Check to make sure the function is updated and can receive another update.
 		console.log("\t",'... waiting until function configuration is deployed','⏱');
@@ -155,35 +153,18 @@ class Lambda {
 	*/
 	async _updateFunctionConfiguration(){
 
-		//	Get Environmental Variables from local file
-		const env_variables	=	await Env.get();
-		if( !env_variables )	return Promise.resolve();
+		//	Breakpoint
+		if( !UpdateFunctionConfigurationCommandInput )	throw new Error(`
+You need a './lambda.config.js' file to deploy.
 
-		console.log("\t","... Updating Lambda's process.ENV with:")
-		console.log(env_variables);
+Make this file by putting '"setupLocal": "node-aws-lambda --do=setupLocal"' as a script in your 'package.json'.
+Then run 'npm run setupLocal' .
+		`.trim());
 
-		const Environment	=	{
-			Variables	:	env_variables,
-		};
+		//	Normal Execution
 
-		const UpdateFunctionConfigurationCommandInput = {
-			// DeadLetterConfig
-			// Description
-			Environment,
-			// FileSystemConfigs
-			FunctionName		:	this.function_name,
-			// Handler
-			// ImageConfig
-			// KMSKeyArn
-			// Layers
-			// MemorySize
-			// RevisionId
-			// Role
-			// Runtime
-			// Timeout
-			// TracingConfig
-			// VpcConfig
-		};
+		console.log("\t","... Updating Lambda's 'process.env' with:")
+		console.log(UpdateFunctionConfigurationCommandInput.Environment.Variables);
 
 		const UpdateFunctionConfigurationCommandOutput = new UpdateFunctionConfigurationCommand(UpdateFunctionConfigurationCommandInput)
 
@@ -246,8 +227,8 @@ class Lambda {
 	//	@return 		{*}			Proxies the value returned from the handler.
 	async execute(){
 		const {handler} = await import(`${process.env.INIT_CWD}/index.js`);
-		const event = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/local.event.json`));
-		const context = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/local.context.json`));
+		const event = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/test.event.json`));
+		const context = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/test.context.json`));
 		console.log('event',event);
 		console.log('context',context);
 		return await handler(event,context);
@@ -256,23 +237,38 @@ class Lambda {
 	async setupLocal(){
 		const promises = [];
 
-		promises.push(this._writeFile('./.env',					SetupContent.dotEnv));
-		promises.push(this._writeFile('./.env.lambda',			SetupContent.dotEnvLambda));
-		promises.push(this._writeFile('./index.js',				SetupContent.indexJs));
-		promises.push(this._writeFile('./local.event.json',		SetupContent.eventJson));
-		promises.push(this._writeFile('./local.context.json',	SetupContent.contextJson));
+		promises.push(this._writeFile('.env'));
+		promises.push(this._writeFile('index.js'));
+		promises.push(this._writeFile('lambda.config.js'));
+		promises.push(this._writeFile('test.context.json'));
+		promises.push(this._writeFile('test.event.json'));
 
 		return Promise.all(promises);
 	}
 
-	async _writeFile(pathfilename,data){
-		return FS.access(pathfilename).then(function(){
-			console.log(`🙅 File Exists Already. Will not overwrite: ${pathfilename}`);
-		},function(error){
-			return FS.writeFile(pathfilename,data).then(function(){
-				console.log(`✅ Created local file: ${pathfilename}`);
-			});
-		});
+	async _writeFile(filename){
+
+		const __filename = fileURLToPath(import.meta.url);
+		const __dirname = path.dirname(__filename);
+		// console.log('directory-name 👉️', __dirname);
+
+		return FS.access(filename).then(
+			function(){
+				console.log(`🙅 File Exists Already. Will not overwrite: ${filename}`);
+			},
+			function(error){
+				return FS.readFile(`${__dirname}/../SetupContent/${filename}`).then(
+					function(data){
+						return FS.writeFile(filename,data).then(function(){
+							console.log(`✅ Created local file: ${filename}`);
+						});
+					},
+					function(error){
+						console.error(error);
+					}
+				);
+			}
+		);
 	}
 
 };

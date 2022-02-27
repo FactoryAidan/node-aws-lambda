@@ -1,4 +1,3 @@
-export const indexJs = `
 import https from 'https';
 
 export const handler = async (event,context) => {
@@ -38,48 +37,3 @@ export const handler = async (event,context) => {
 	return response;
 
 };//handler
-`.trim();
-
-export const contextJson = `
-{
-    
-}
-`.trim();
-
-export const eventJson = `
-{
-    "example": "event"
-}
-`.trim();
-
-export const dotEnv = `
-########################
-# IAM User Credentials #
-########################
-AWS_ACCESS_KEY_ID=YOUR_20_CHARACTER_ID
-AWS_SECRET_ACCESS_KEY=YOUR_40_CHARACTER_KEY
-
-############
-# DEFAULTS #
-############
-AWS_REGION=us-east-2
-
-####################
-# LAMBDA SPECIFICS #
-####################
-AWS_LAMBDA_NAME=test_internet_subnet
-AWS_LAMBDA_SOURCE_DIR=./tests
-AWS_LAMBDA_IGNORE_SOURCE_PATTERNS=.DS_store,.env,.git,local.
-`.trim();
-
-export const dotEnvLambda = `
-TEST_ENV_KEY=test-env-value
-`.trim();
-
-export default {
-    indexJs,
-    contextJson,
-    eventJson,
-    dotEnv,
-    dotEnvLambda,
-};
