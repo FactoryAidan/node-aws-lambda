@@ -23,7 +23,9 @@ export default class {
 			const path_only					=	left_trimmed_pathfilename.split('/').slice(0,-1).join('/');
 			zip.addLocalFile(pathfilename,path_only);
 		});
-		
+
+		console.log("\t"+'... zipped ✅');
+
 		return zip;		
 	}
 

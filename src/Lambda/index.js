@@ -82,7 +82,6 @@ class Lambda {
 
 	//	@return	{Promise}	Resolves with the response object when the update is complete.
 	async deployCode(){
-		console.log('🚀', 'Updating function code');
 
 		//	Zip
 		const zip	=	Zip.from(
@@ -90,6 +89,7 @@ class Lambda {
 			this.ignore_patterns,
 		);
 
+		console.log('🚀', 'Uploading function code');
 		await this._updateFunctionCode({
 			FunctionName	:	this.config.FunctionName,
 			ZipFile			:	zip.toBuffer(),
@@ -104,7 +104,7 @@ class Lambda {
 
 	//	@return	{Promise}	Resolves with the response object when the update is complete.
 	async deployConfiguration(){
-		console.log('🚀', 'Updating function configuration');
+		console.log('🚀', 'Uploading function configuration');
 		await this._updateFunctionConfiguration();
 
 		//	Check to make sure the function is updated and can receive another update.
