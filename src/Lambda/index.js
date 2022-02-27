@@ -20,13 +20,13 @@ class Lambda {
 
 	defaults	=	{
 		ignore_patterns		:	[
-			'.DS_Store',
-			'.env',
-			'.git',
+			'\.DS_Store',
+			'\.env',
+			'\.git',
 			'@factoryaidan',
-			'lambda.',
-			// 'package.lock',
-			'test.',
+			'lambda\.',
+			// 'package\.lock',
+			'test\.',
 		],
 		source_directory			:	Paths.real_cwd.relative,
 	};
