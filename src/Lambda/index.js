@@ -34,9 +34,9 @@ class Lambda {
 		const ignore_patterns	=	this.defaults.ignore_patterns.concat(process.env.AWS_LAMBDA_IGNORE_SOURCE_PATTERNS?.split(','));
 		this.ignore_patterns	=	ignore_patterns.filter(_=>_);
 		this.source_directory	=	process.env.AWS_LAMBDA_SOURCE_DIR || '.';
-		this.function_name		=	process.env.AWS_LAMBDA_NAME || Paths.real_cwd.basename;
-		this.client				=	this._getClient();
 		this.config				=	UpdateFunctionConfigurationCommandInput;
+		this.client				=	this._getClient();
+
 	}
 
 	static from(){
@@ -68,9 +68,21 @@ class Lambda {
 
 	async deploy(){
 		//
-		console.log(`🚀 Deploying Function: '${this.function_name}'`);
+		console.log(`🚀 Deploying Function: '${this.config.FunctionName}'`);
 		console.log(`📖 From source directory: '${this.source_directory}'`);
 		console.log(`🙅 Without source patterns: '${this.ignore_patterns}'`);
+
+		//	Update configuration
+		await this.deployConfiguration();
+
+		//	Update code
+		await this.deployCode();
+
+	}//method
+
+	//	@return	{Promise}	Resolves with the response object when the update is complete.
+	async deployCode(){
+		console.log('🚀', 'Updating function code');
 
 		//	Zip
 		const zip	=	Zip.from(
@@ -78,36 +90,34 @@ class Lambda {
 			this.ignore_patterns,
 		);
 
-		//	Update configuration
-		console.log('🚀', 'Updating function configuration');
-		await this._updateFunctionConfiguration();
-
-		//	Middle-check: Check to make sure the function is updated and can receive another update.
-		console.log("\t",'... waiting until function configuration is deployed','⏱');
-		await this._waitUntilFunctionUpdated({
-			FunctionName	:	this.function_name,
-		});
-
-		//	Update code
-		console.log('🚀', 'Updating function code');
 		await this._updateFunctionCode({
-			FunctionName	:	this.function_name,
+			FunctionName	:	this.config.FunctionName,
 			ZipFile			:	zip.toBuffer(),
 		});
 
-		//	Middle-check: Check to make sure the function is updated and can receive another update.
-		console.log("\t",'... waiting until function code is deployed','⏱');
-		await this._waitUntilFunctionUpdated({
-			FunctionName	:	this.function_name,
+		//	Check to make sure the function is updated and can receive another update.
+		console.log("\t",'... waiting until function confirms code is deployed','⏱');
+		return this._waitUntilFunctionUpdated({
+			FunctionName	:	this.config.FunctionName,
 		});
+	}
 
-	}//method
+	//	@return	{Promise}	Resolves with the response object when the update is complete.
+	async deployConfiguration(){
+		console.log('🚀', 'Updating function configuration');
+		await this._updateFunctionConfiguration();
+
+		//	Check to make sure the function is updated and can receive another update.
+		console.log("\t",'... waiting until function confirms configuration is deployed.','⏱');
+		return this._waitUntilFunctionUpdated({
+			FunctionName	:	this.config.FunctionName,
+		});
+	}
 
 	/*
 	*	@param	{Object}	params					The Object having the following properties
 	*	@param	{String}	params.FunctionName		The file contents as a Buffer
-	*	@param	{String}	params.S3Bucket			The name of the AWS S3 Bucket
-	*	@param	{String}	params.S3Key			The mime-type of the file
+	*	@param	{Buffer}	params.ZipFile			The zipped package contents as a Buffer.
 	*	@return	{Promise}							Resolves with the response object when the update is complete.
 	*/
 	async _updateFunctionCode({

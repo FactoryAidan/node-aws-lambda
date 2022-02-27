@@ -4,10 +4,30 @@ const argv	=	yargs( hideBin(process.argv) ).argv;
 
 import Lambda from '../Lambda/index.js';
 
+const acceptableDoArgumentValues = [
+	'deploy',
+	'deployCode',
+	'deployConfiguration',
+	'execute',
+	'setupLocal',
+];
+
 switch( argv.do ){
 	case 'deploy':
 		console.log('🎬 Starting Lambda Function Update...');
 		Lambda.deploy().then(response=>{
+			console.log('🏁 Lambda Update Function Complete.');
+		});
+		break;
+	case 'deployCode':
+		console.log('🎬 Starting Lambda Function Update...');
+		Lambda.deployOnlyCode().then(response=>{
+			console.log('🏁 Lambda Update Function Complete.');
+		});
+		break;
+	case 'deployConfiguration':
+		console.log('🎬 Starting Lambda Function Update...');
+		Lambda.deployOnlyConfiguration().then(response=>{
 			console.log('🏁 Lambda Update Function Complete.');
 		});
 		break;
@@ -24,5 +44,5 @@ switch( argv.do ){
 		});
 		break;
 	default:
-		console.log("🚨 Whoops! Acceptable '--do' values are: deploy|execute|setupLocal");
+		console.log(`🚨 Whoops! Acceptable '--do' values are: ${acceptableDoArgumentValues.join('|')}`);
 }//switch
