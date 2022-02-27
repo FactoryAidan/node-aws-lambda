@@ -21,13 +21,13 @@ switch( argv.do ){
 		break;
 	case 'deployCode':
 		console.log('🎬 Starting Lambda Function Update...');
-		Lambda.deployOnlyCode().then(response=>{
+		Lambda.deployCode().then(response=>{
 			console.log('🏁 Lambda Update Function Complete.');
 		});
 		break;
 	case 'deployConfiguration':
 		console.log('🎬 Starting Lambda Function Update...');
-		Lambda.deployOnlyConfiguration().then(response=>{
+		Lambda.deployConfiguration().then(response=>{
 			console.log('🏁 Lambda Update Function Complete.');
 		});
 		break;
