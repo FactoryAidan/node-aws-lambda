@@ -96,7 +96,7 @@ class Lambda {
 		});
 
 		//	Check to make sure the function is updated and can receive another update.
-		console.log("\t",'... waiting until function confirms code is deployed','⏱');
+		console.log("\t",'... waiting until AWS Lambda confirms code is deployed','⏱');
 		return this._waitUntilFunctionUpdated({
 			FunctionName	:	this.config.FunctionName,
 		});
@@ -108,7 +108,7 @@ class Lambda {
 		await this._updateFunctionConfiguration();
 
 		//	Check to make sure the function is updated and can receive another update.
-		console.log("\t",'... waiting until function confirms configuration is deployed.','⏱');
+		console.log("\t",'... waiting until AWS Lambda confirms configuration is deployed.','⏱');
 		return this._waitUntilFunctionUpdated({
 			FunctionName	:	this.config.FunctionName,
 		});
