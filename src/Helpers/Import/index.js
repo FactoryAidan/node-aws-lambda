@@ -9,5 +9,6 @@ export default async function failsafeImport(module_path){
 Unable to import: '${path.basename(module_path)}'
 🚨 🚨 🚨 🚨
 `);
+		return {};
 	}
 }
