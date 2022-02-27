@@ -33,7 +33,7 @@ class Lambda {
 	constructor(){
 		const ignore_patterns	=	this.defaults.ignore_patterns.concat(process.env.AWS_LAMBDA_IGNORE_SOURCE_PATTERNS?.split(','));
 		this.ignore_patterns	=	ignore_patterns.filter(_=>_);
-		this.source_directory	=	process.env.AWS_LAMBDA_SOURCE_DIR || '.';
+		this.source_directory	=	process.env.AWS_LAMBDA_SOURCE_DIR || './';
 		this.config				=	UpdateFunctionConfigurationCommandInput;
 		this.client				=	this._getClient();
 

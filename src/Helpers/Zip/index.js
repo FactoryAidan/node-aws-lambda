@@ -4,7 +4,7 @@ import AdmZip from 'adm-zip';
 export default class {
 
 	static from(
-		given_directory	=	'.',
+		given_directory	=	'./',
 		ignore_patterns	=	['.env','.git'],
 	){
 		//	Get File List
