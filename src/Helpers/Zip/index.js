@@ -24,7 +24,7 @@ export default class {
 			zip.addLocalFile(pathfilename,path_only);
 		});
 
-		console.log("\t"+'... zipped ✅');
+		console.log("\t",'... zipped ✅');
 
 		return zip;		
 	}
