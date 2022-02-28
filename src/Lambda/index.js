@@ -19,14 +19,16 @@ const {default: UpdateFunctionConfigurationCommandInput} = await failsafeImport(
 class Lambda {
 
 	defaults	=	{
+		//	These are Regular Expression patterns that we feed directly into `new RegExp()`
+		//	So they must be escaped.
 		ignore_patterns		:	[
-			'\.DS_Store',
-			'\.env',
-			'\.git',
+			'\\.DS_Store',
+			'\\.env',
+			'\\.git',
 			'@factoryaidan',
-			'lambda\.',
-			// 'package\.lock',
-			'test\.',
+			'lambda\\.',
+			'package\\.lock',
+			'test\\.',
 		],
 		source_directory			:	Paths.real_cwd.relative,
 	};
