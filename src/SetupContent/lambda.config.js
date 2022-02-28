@@ -5,9 +5,7 @@ const UpdateFunctionConfigurationCommandInput = {
 	// DeadLetterConfig
 	// Description
 	Environment:    {
-		Variables:  {
-			TEST_ENV_KEY:   'test-env-value',
-		},
+		// Variables:  {},	//	DO NOT ASSIGN HERE! Use `.env.lambda` instead. Populate it just like you would a normal `.env`.
 	},
 	// FileSystemConfigs
 	FunctionName		:	'test_internet_subnet',

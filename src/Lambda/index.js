@@ -177,16 +177,13 @@ Then run 'npm run setupLocal' .
 
 		//	Normal Execution
 
-		//	Fallback of Environmental Variables
-		//		1st:	use `lambda.config.js`
-		//		2nd:	use `.env.lambda`
-		//		3rd:	leave it unset
+		//	We do not allow defining env variables in `lambda.config.js`; we ignore them.
+		//	The reason for this is for information security:
+		//	- It is possible that someone would want to commit their configuration details to version control while keeping credentials separate.
+		//	- Keeping AWS Lambda Environmental Variables in `.env.lambda` lends itself to doing that.
+		delete UpdateFunctionConfigurationCommandInput.Environment.Variables;
 		const locally_defined_cloud_env_vars = await Env.get();
-
-		//	If there are no env variables in `lambda.config.js`,
-		//	then assign them from `.env.lambda` if it exists.
-		//	If neither is defined then don't set the property. Maybe the user wants to manually control them in AWS's Lambda web-console.
-		if( !UpdateFunctionConfigurationCommandInput.Environment.Variables && locally_defined_cloud_env_vars ){
+		if( locally_defined_cloud_env_vars ){
 			UpdateFunctionConfigurationCommandInput.Environment.Variables = locally_defined_cloud_env_vars;
 		}
 
