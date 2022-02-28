@@ -57,7 +57,15 @@ npm run deployConfiguration;
 npm run execute;
 ```
 > Your `index.js`'s handler function receives two arguments (_`event` & `context`_).\
-> You can control these arguments in your local environment by modifying the contents of `test.context.json` & `test.event.json`.
+> You can control these arguments in your local environment by modifying the contents of `test.context.json` & `test.event.json`.\
+> Your `.env` file must be used for Environmental Variables. (_not `.env.lambda`_)
+
+# Environmental Variables
+
+`.env` is what local executions of your Lambda code consume.
+`.env.lambda` is what cloud executions of your Lambda code consume; these are deployed to the cloud for you but not used locally.
+
+> There will probably be some duplicated Variables between those two files... but that's how things are to keep things separate & senseful.
 
 # Things you should know
 
