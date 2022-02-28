@@ -9,6 +9,7 @@ import FS from 'fs/promises';
 import {fileURLToPath} from 'url';
 import path from 'path';
 import Paths from '../Helpers/Paths/index.js';
+import Env from '../Helpers/Env/index.js';
 import Zip from '../Helpers/Zip/index.js';
 import failsafeImport from '../Helpers/Import/index.js'
 import 'dotenv/config';
@@ -176,8 +177,25 @@ Then run 'npm run setupLocal' .
 
 		//	Normal Execution
 
-		console.log("\t","... Updating Lambda's 'process.env' with:")
-		console.log(UpdateFunctionConfigurationCommandInput.Environment.Variables);
+		//	Fallback of Environmental Variables
+		//		1st:	use `lambda.config.js`
+		//		2nd:	use `.env.lambda`
+		//		3rd:	leave it unset
+		const locally_defined_cloud_env_vars = await Env.get();
+
+		//	If there are no env variables in `lambda.config.js`,
+		//	then assign them from `.env.lambda` if it exists.
+		//	If neither is defined then don't set the property. Maybe the user wants to manually control them in AWS's Lambda web-console.
+		if( !UpdateFunctionConfigurationCommandInput.Environment.Variables && locally_defined_cloud_env_vars ){
+			UpdateFunctionConfigurationCommandInput.Environment.Variables = locally_defined_cloud_env_vars;
+		}
+
+		if( UpdateFunctionConfigurationCommandInput.Environment.Variables ){
+			console.log("\t","... Updating Lambda's 'process.env' with:")
+			console.log(UpdateFunctionConfigurationCommandInput.Environment.Variables);
+		}else{
+			console.log("\t","... Not making any changes to Lambda's 'process.env'.")
+		}
 
 		const UpdateFunctionConfigurationCommandOutput = new UpdateFunctionConfigurationCommand(UpdateFunctionConfigurationCommandInput)
 
@@ -251,6 +269,7 @@ Then run 'npm run setupLocal' .
 		const promises = [];
 
 		promises.push(this._writeFile('.env'));
+		promises.push(this._writeFile('.env.lambda'));
 		promises.push(this._writeFile('index.js'));
 		promises.push(this._writeFile('lambda.config.js'));
 		promises.push(this._writeFile('test.context.json'));

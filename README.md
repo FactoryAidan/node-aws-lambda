@@ -7,7 +7,9 @@ As a result of this philosophy, you must manually add some `"scripts"` commands 
 
 # How do I begin?
 
-> Create a new project, initialize npm into it, & install this package.
+Make a AWS Lambda in the AWS web-console. (_It has to exist before this module can upload to it._)
+
+> Create a new project folder, initialize npm into it, & install this package.
 
 ```
 mkdir your_new_project_folder;
@@ -54,8 +56,10 @@ npm run deployConfiguration;
 ```
 npm run execute;
 ```
+> Your `index.js`'s handler function receives two arguments (_`event` & `context`_).\
+> You can control these arguments in your local environment by modifying the contents of `test.context.json` & `test.event.json`.
 
 # Things you should know
 
 Running `npm run deployConfiguration` is **desctructive**.
-> It will **overwrite** anything in the cloud that you have defined in your `lambda.config.js`.
+> Any definitions found in your `lambda.config.js` will **overwrite** settings stored in the cloud. However, any property not defined in your `lambda.config.js` will remain unchanged in the cloud.
