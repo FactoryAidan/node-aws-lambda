@@ -54,3 +54,8 @@ npm run deployConfiguration;
 ```
 npm run execute;
 ```
+
+# Things you should know
+
+Running `npm run deployConfiguration` is **desctructive**.
+> It will **overwrite** anything in the cloud that you have defined in your `lambda.config.js`.
