@@ -30,13 +30,13 @@ class Setup {
 
 		return FS.access(filename).then(
 			function(){
-				console.log(`🙅 File Exists Already. Will not overwrite: ${filename}`);
+				console.log("\t",`🙅 File Exists Already. Will not overwrite: ${filename}`);
 			},
 			function(error){
 				return FS.readFile(`${__dirname}/Content/${filename}`).then(
 					function(data){
 						return FS.writeFile(filename,data).then(function(){
-							console.log(`✅ Created local file: ${filename}`);
+							console.log("\t",`✅ Created local file: ${filename}`);
 						});
 					},
 					function(error){
