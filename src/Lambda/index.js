@@ -7,14 +7,12 @@ import {
 } from '@aws-sdk/client-lambda';
 import FS from 'fs/promises';
 import Paths from '../Helpers/Paths/index.js';
-import Env from '../Helpers/Env/index.js';
 import Zip from '../Helpers/Zip/index.js';
 import failsafeImport from '../Helpers/Import/index.js'
 
 import dotenv from 'dotenv'
 dotenv.config({ path: `${process.env.INIT_CWD}/.env` });
-const env_dot_lambda = dotenv.config({ path: `${process.env.INIT_CWD}/.env.lambda` });
-console.log(env_dot_lambda);
+const {parsed: dot_env_dot_lambda} = dotenv.config({ path: `${process.env.INIT_CWD}/.env.lambda` });
 
 const {default: UpdateFunctionConfigurationCommandInput} = await failsafeImport(`${process.env.INIT_CWD}/lambda.config.js`);
 // console.log(UpdateFunctionConfigurationCommandInput);
@@ -184,9 +182,8 @@ Then run 'npm run setupLocal' .
 		//	- It is possible that someone would want to commit their configuration details to version control while keeping credentials separate.
 		//	- Keeping AWS Lambda Environmental Variables in `.env.lambda` lends itself to doing that.
 		delete UpdateFunctionConfigurationCommandInput.Environment.Variables;
-		const locally_defined_cloud_env_vars = await Env.get();
-		if( locally_defined_cloud_env_vars ){
-			UpdateFunctionConfigurationCommandInput.Environment.Variables = locally_defined_cloud_env_vars;
+		if( dot_env_dot_lambda ){
+			UpdateFunctionConfigurationCommandInput.Environment.Variables = dot_env_dot_lambda;
 		}
 
 		if( UpdateFunctionConfigurationCommandInput.Environment.Variables ){
