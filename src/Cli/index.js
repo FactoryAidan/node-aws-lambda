@@ -2,6 +2,7 @@ import yargs from 'yargs';
 import {hideBin} from 'yargs/helpers';
 const argv	=	yargs( hideBin(process.argv) ).argv;
 
+import Setup from '../Setup/index.js';
 import Lambda from '../Lambda/index.js';
 
 const acceptableDoArgumentValues = [
@@ -39,7 +40,7 @@ switch( argv.do ){
 		break;
 	case 'setupLocal':
 		console.log('👷 Initial setup of local Lambda Function files...');
-		Lambda.setupLocal().then(response=>{
+		Setup.local().then(response=>{
 			console.log('🏁 Lambda Function local setup complete.');
 		});
 		break;

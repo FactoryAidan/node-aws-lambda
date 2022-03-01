@@ -6,13 +6,15 @@ import {
 	waitUntilFunctionUpdated,
 } from '@aws-sdk/client-lambda';
 import FS from 'fs/promises';
-import {fileURLToPath} from 'url';
-import path from 'path';
 import Paths from '../Helpers/Paths/index.js';
 import Env from '../Helpers/Env/index.js';
 import Zip from '../Helpers/Zip/index.js';
 import failsafeImport from '../Helpers/Import/index.js'
-import 'dotenv/config';
+
+import dotenv from 'dotenv'
+dotenv.config({ path: `${process.env.INIT_CWD}/.env` });
+const env_dot_lambda = dotenv.config({ path: `${process.env.INIT_CWD}/.env.lambda` });
+console.log(env_dot_lambda);
 
 const {default: UpdateFunctionConfigurationCommandInput} = await failsafeImport(`${process.env.INIT_CWD}/lambda.config.js`);
 // console.log(UpdateFunctionConfigurationCommandInput);
@@ -260,44 +262,6 @@ Then run 'npm run setupLocal' .
 		console.log('event',event);
 		console.log('context',context);
 		return await handler(event,context);
-	}
-
-	async setupLocal(){
-		const promises = [];
-
-		promises.push(this._writeFile('.env'));
-		promises.push(this._writeFile('.env.lambda'));
-		promises.push(this._writeFile('index.js'));
-		promises.push(this._writeFile('lambda.config.js'));
-		promises.push(this._writeFile('test.context.json'));
-		promises.push(this._writeFile('test.event.json'));
-
-		return Promise.all(promises);
-	}
-
-	async _writeFile(filename){
-
-		const __filename = fileURLToPath(import.meta.url);
-		const __dirname = path.dirname(__filename);
-		// console.log('directory-name 👉️', __dirname);
-
-		return FS.access(filename).then(
-			function(){
-				console.log(`🙅 File Exists Already. Will not overwrite: ${filename}`);
-			},
-			function(error){
-				return FS.readFile(`${__dirname}/../SetupContent/${filename}`).then(
-					function(data){
-						return FS.writeFile(filename,data).then(function(){
-							console.log(`✅ Created local file: ${filename}`);
-						});
-					},
-					function(error){
-						console.error(error);
-					}
-				);
-			}
-		);
 	}
 
 };
