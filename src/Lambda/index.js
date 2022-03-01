@@ -256,8 +256,9 @@ Then run 'npm run setupLocal' .
 		const {handler} = await import(`${process.env.INIT_CWD}/index.js`);
 		const event = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/test.event.json`));
 		const context = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/test.context.json`));
-		console.log('event',event);
-		console.log('context',context);
+		console.log('With:');
+		console.log("\t",'event',event);
+		console.log("\t",'context',context);
 		return await handler(event,context);
 	}
 
