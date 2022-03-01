@@ -21,27 +21,27 @@ switch( argv.do ){
 		});
 		break;
 	case 'deployCode':
-		console.log('🎬 Starting Lambda Function Update...');
+		console.log('🎬 Cloud🌥 ƛ Function update started...');
 		Lambda.deployCode().then(response=>{
-			console.log('🏁 Lambda Update Function Complete.');
+			console.log('🏁 Cloud🌥 ƛ Function update complete.');
 		});
 		break;
 	case 'deployConfiguration':
-		console.log('🎬 Starting Lambda Function Update...');
+		console.log('🎬 Cloud🌥 ƛ Function update started...');
 		Lambda.deployConfiguration().then(response=>{
-			console.log('🏁 Lambda Update Function Complete.');
+			console.log('🏁 Cloud🌥 ƛ Function update complete.');
 		});
 		break;
 	case 'execute':
-		console.log('🎬 Starting Lambda Function Execution...');
+		console.log('🎬 Local ƛ Function execution started...');
 		Lambda.execute().then(response=>{
-			console.log('🏁 Lambda Function Execution Complete.');
+			console.log('🏁 Local ƛ Function execution complete.');
 		});
 		break;
 	case 'setupLocal':
-		console.log('👷 Initial setup of local Lambda Function files...');
+		console.log('⚙️ Local Environment setup started...');
 		Setup.local().then(response=>{
-			console.log('🏁 Lambda Function local setup complete.');
+			console.log('🏁 Local Environment setup complete.');
 		});
 		break;
 	default:
