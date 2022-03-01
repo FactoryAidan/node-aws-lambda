@@ -15,27 +15,27 @@ const acceptableDoArgumentValues = [
 
 switch( argv.do ){
 	case 'deploy':
-		console.log('🎬 Starting Lambda Function Update...');
+		console.log('🎬 Cloud ƛFunction update started...');
 		Lambda.deploy().then(response=>{
-			console.log('🏁 Lambda Update Function Complete.');
+			console.log('🏁 Cloud ƛFunction update complete.');
 		});
 		break;
 	case 'deployCode':
-		console.log('🎬 Cloud🌥 ƛ Function update started...');
+		console.log('🎬 Cloud ƛFunction update started...');
 		Lambda.deployCode().then(response=>{
-			console.log('🏁 Cloud🌥 ƛ Function update complete.');
+			console.log('🏁 Cloud ƛFunction update complete.');
 		});
 		break;
 	case 'deployConfiguration':
-		console.log('🎬 Cloud🌥 ƛ Function update started...');
+		console.log('🎬 Cloud ƛFunction update started...');
 		Lambda.deployConfiguration().then(response=>{
-			console.log('🏁 Cloud🌥 ƛ Function update complete.');
+			console.log('🏁 Cloud ƛFunction update complete.');
 		});
 		break;
 	case 'execute':
-		console.log('🎬 Local ƛ Function execution started...');
+		console.log('🎬 Local ƛFunction execution started...');
 		Lambda.execute().then(response=>{
-			console.log('🏁 Local ƛ Function execution complete.');
+			console.log('🏁 Local ƛFunction execution complete.');
 		});
 		break;
 	case 'setupLocal':
