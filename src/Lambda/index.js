@@ -252,9 +252,9 @@ Then run 'npm run setupLocal' .
 	//	@param	event	{Object}	The event payload being fed into the Lambda function.
 	//	@param	context	{Object}	The execition context being fed intot he Lambda function.
 	//	@return 		{*}			Proxies the value returned from the handler.
-	async execute(){
+	async execute(testEventFileLocation='test.event.json'){
 		const {handler} = await import(`${process.env.INIT_CWD}/index.js`);
-		const event = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/test.event.json`));
+		const event = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/${testEventFileLocation}`));
 		const context = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/test.context.json`));
 		console.log('With:');
 		console.log("\t",'event',event);

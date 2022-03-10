@@ -34,7 +34,7 @@ switch( argv.do ){
 		break;
 	case 'execute':
 		console.log('🎬 Local ƛFunction execution started...');
-		Lambda.execute().then(response=>{
+		Lambda.execute(argv.testEventFileLocation).then(response=>{
 			console.log('🏁 Local ƛFunction execution complete.');
 		});
 		break;
