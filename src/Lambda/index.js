@@ -27,7 +27,7 @@ class Lambda {
 			'\\.env',
 			'\\.git',
 			'@factoryaidan',
-			'lambda\\.',
+			'lambda\\.config\\.js',
 			'package\\.lock',
 			'test\\.',
 		],
