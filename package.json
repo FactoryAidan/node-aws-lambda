@@ -10,11 +10,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://FactoryAidan@bitbucket.org/FactoryAidan/aws-lambda.git"
+    "url": "git+https://FactoryAidan@bitbucket.org/FactoryAidan/node-aws-lambda.git"
   },
   "author": "FactoryAidan",
   "license": "ISC",
-  "homepage": "https://bitbucket.org/FactoryAidan/aws-lambda/src",
+  "homepage": "https://bitbucket.org/FactoryAidan/node-aws-lambda/src",
   "dependencies": {
     "@aws-sdk/client-lambda": "^3.52.0",
     "adm-zip": "^0.5.9",
