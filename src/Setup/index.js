@@ -20,6 +20,7 @@ class Setup {
 		promises.push(this.#writeFile('src/index.js'));
 		promises.push(this.#writeFile('.lambda/.env'));
 		promises.push(this.#writeFile('.lambda/config.json'));
+		promises.push(this.#writeFile('.lambda/README.md'));
 		promises.push(this.#writeFile('.lambda/test_data/context.json'));
 		promises.push(this.#writeFile('.lambda/test_data/event.json'));
 
