@@ -9,14 +9,14 @@ const UpdateFunctionConfigurationCommandInput = {
 	},
 	// FileSystemConfigs
 	FunctionName		:	'test_internet_subnet',
-	Handler				:	'index.handler',		//	{Filename}.{Export} that will handle
+	Handler				:	'src/index.handler',		//	{Filename}.{Export} that will handle
 	// ImageConfig
 	// KMSKeyArn
 	// Layers
 	// MemorySize
 	// RevisionId
 	// Role
-	Runtime				:	'nodejs14.x',
+	Runtime				:	'nodejs22.x',
 	// Timeout
 	// TracingConfig
 	// VpcConfig

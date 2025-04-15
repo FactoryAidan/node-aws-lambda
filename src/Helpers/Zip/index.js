@@ -26,7 +26,7 @@ export default class {
 
 		console.log("\t",'... zipped ✅');
 
-		return zip;		
+		return zip;
 	}
 
 };

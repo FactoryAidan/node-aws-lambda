@@ -12,25 +12,27 @@ class Setup {
 	async local(){
 		const promises = [];
 
-		promises.push(this._writeFile('.env'));
-		promises.push(this._writeFile('.env.lambda'));
-		promises.push(this._writeFile('index.js'));
-		promises.push(this._writeFile('lambda.config.js'));
-		promises.push(this._writeFile('test.context.json'));
-		promises.push(this._writeFile('test.event.json'));
+		promises.push(this.#createDirectory('.lambda'));
+		promises.push(this.#createDirectory('.lambda/test_data'));
+		promises.push(this.#createDirectory('src'));
+
+		promises.push(this.#writeFile('.env'));
+		promises.push(this.#writeFile('src/index.js'));
+		promises.push(this.#writeFile('.lambda/.env'));
+		promises.push(this.#writeFile('.lambda/config.json'));
+		promises.push(this.#writeFile('.lambda/test_data/context.json'));
+		promises.push(this.#writeFile('.lambda/test_data/event.json'));
 
 		return Promise.all(promises);
 	}
 
-	async _writeFile(filename){
+	async #writeFile(filename){
 
-		const __filename = fileURLToPath(import.meta.url);
-		const __dirname = path.dirname(__filename);
-		// console.log('directory-name 👉️', __dirname);
+		const __dirname = this.#getModuleDirectoryAsAbsolutePath();
 
 		return FS.access(filename).then(
 			function(){
-				console.log("\t",`🙅 File Exists Already. Will not overwrite: ${filename}`);
+				console.log("\t",`🙅 📄 File Exists Already. Will not overwrite: ${filename}`);
 			},
 			function(error){
 				return FS.readFile(`${__dirname}/Content/${filename}`).then(
@@ -45,6 +47,31 @@ class Setup {
 				);
 			}
 		);
+	}
+
+	async #createDirectory(dirname){
+		const relativePathToDirectory = `${dirname}`;
+
+		await FS.mkdir(relativePathToDirectory, { recursive: false }).then(
+			function(){
+				console.log("\t",`✅ Created local directory: ${relativePathToDirectory}`);
+			},function(error){
+				switch(error.code){
+					case 'EEXIST':
+						console.log("\t",`🙅 📁 Directory Exists Already: ${relativePathToDirectory}`);
+						break;
+					default:
+						console.error(error);
+				}
+			}
+		);
+	}
+
+	#getModuleDirectoryAsAbsolutePath(){
+		const __filename = fileURLToPath(import.meta.url);
+		const __dirname = path.dirname(__filename);
+		// console.log(`CWD name 👉️ ${__dirname}`);
+		return __dirname;
 	}
 
 };

@@ -1,6 +1,6 @@
 import FS from 'fs/promises';
 
-async function get( env_lambda_filename='./.env.lambda' ){
+async function get( env_lambda_filename='./.lambda/.env' ){
     const file_exists	=	await FS.access(env_lambda_filename)
         .then(result=>true,error=>false);
 

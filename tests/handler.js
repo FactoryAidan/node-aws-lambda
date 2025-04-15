@@ -8,7 +8,7 @@ export const handler = async (event,context) => {
 		https.get('https://www.google.com/', (resp) => {
 
 			console.log("\t",'... HTTP Status:',resp.statusCode);
-		
+
 			let data = '';
 
 			// A chunk of data has been received.
@@ -27,9 +27,9 @@ export const handler = async (event,context) => {
 			reject(err.message);
 		});
 	});
-	
+
 	console.log('🛑 Test Stopping');
-	
+
 	const response = {
 		statusCode: 200,
 		body: JSON.stringify('Hello from Lambda!'),

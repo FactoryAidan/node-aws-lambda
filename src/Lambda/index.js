@@ -8,14 +8,24 @@ import {
 import FS from 'fs/promises';
 import Paths from '../Helpers/Paths/index.js';
 import Zip from '../Helpers/Zip/index.js';
-import failsafeImport from '../Helpers/Import/index.js'
 
 import dotenv from 'dotenv'
 dotenv.config({ path: `${process.env.INIT_CWD}/.env` });
-const {parsed: dot_env_dot_lambda} = dotenv.config({ path: `${process.env.INIT_CWD}/.env.lambda` });
+const {parsed: dot_env_dot_lambda} = dotenv.config({ path: `${process.env.INIT_CWD}/.lambda/.env` });
 
-const {default: UpdateFunctionConfigurationCommandInput} = await failsafeImport(`${process.env.INIT_CWD}/lambda.config.js`);
-// console.log(UpdateFunctionConfigurationCommandInput);
+//	Import JSON from absolute path.
+const UpdateFunctionConfigurationCommandInput = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/.lambda/config.json`).catch(error=>{
+	switch(error.code){
+		case 'ENOENT':
+			console.log(
+				`A required file is missing from your project directory: '${process.env.INIT_CWD}/.lambda/config.json'`,
+				"You can create this file by running 'npm run setup-local;'",
+			);
+			return JSON.stringify({});
+		default:
+			throw error;
+	}
+}));
 
 class Lambda {
 
@@ -26,10 +36,10 @@ class Lambda {
 			'\\.DS_Store',
 			'\\.env',
 			'\\.git',
-			'@factoryaidan',
-			'lambda\\.config\\.js',
 			'package\\.lock',
-			'test\\.',
+			'\\.lambda\\',
+			'@factoryaidan\\',
+			'test_data\\',
 		],
 		source_directory			:	Paths.real_cwd.relative,
 	};
@@ -39,7 +49,7 @@ class Lambda {
 		this.ignore_patterns	=	ignore_patterns.filter(_=>_);
 		this.source_directory	=	process.env.AWS_LAMBDA_SOURCE_DIR || './';
 		this.config				=	UpdateFunctionConfigurationCommandInput;
-		this.client				=	this._getClient();
+		this.client				=	this.#getClient();
 
 	}
 
@@ -48,7 +58,7 @@ class Lambda {
 		return instance;
 	}
 
-	_getClient(){
+	#getClient(){
 
 		const LambdaClientConfig = {
 			// credentials			:	{},
@@ -94,14 +104,14 @@ class Lambda {
 		);
 
 		console.log('🚀', 'Uploading function code');
-		await this._updateFunctionCode({
+		await this.#updateFunctionCode({
 			FunctionName	:	this.config.FunctionName,
 			ZipFile			:	zip.toBuffer(),
 		});
 
 		//	Check to make sure the function is updated and can receive another update.
 		console.log("\t",'... waiting until AWS Lambda confirms code is deployed','⏱');
-		return this._waitUntilFunctionUpdated({
+		return this.#waitUntilFunctionUpdated({
 			FunctionName	:	this.config.FunctionName,
 		});
 	}
@@ -109,11 +119,11 @@ class Lambda {
 	//	@return	{Promise}	Resolves with the response object when the update is complete.
 	async deployConfiguration(){
 		console.log('🚀', 'Uploading function configuration');
-		await this._updateFunctionConfiguration();
+		await this.#updateFunctionConfiguration();
 
 		//	Check to make sure the function is updated and can receive another update.
 		console.log("\t",'... waiting until AWS Lambda confirms configuration is deployed.','⏱');
-		return this._waitUntilFunctionUpdated({
+		return this.#waitUntilFunctionUpdated({
 			FunctionName	:	this.config.FunctionName,
 		});
 	}
@@ -124,7 +134,7 @@ class Lambda {
 	*	@param	{Buffer}	params.ZipFile			The zipped package contents as a Buffer.
 	*	@return	{Promise}							Resolves with the response object when the update is complete.
 	*/
-	async _updateFunctionCode({
+	async #updateFunctionCode({
 		FunctionName,
 		ZipFile,
 	}){
@@ -165,22 +175,22 @@ class Lambda {
 	*	@param	{Object}	params.Environment.Variables	A Map of the environment variables as key:value
 	*	@return	{Promise}									Resolves with the response object when the update is complete.
 	*/
-	async _updateFunctionConfiguration(){
+	async #updateFunctionConfiguration(){
 
 		//	Breakpoint
 		if( !UpdateFunctionConfigurationCommandInput )	throw new Error(`
-You need a './lambda.config.js' file to deploy.
+You need a './.lambda/config.json' file to deploy.
 
-Make this file by putting '"setupLocal": "node-aws-lambda --do=setupLocal"' as a script in your 'package.json'.
-Then run 'npm run setupLocal' .
+Make this file by putting '"setupLocal": "node-aws-lambda --do=setup-local"' as a script in your 'package.json'.
+Then run 'npm run setup-local' .
 		`.trim());
 
 		//	Normal Execution
 
-		//	We do not allow defining env variables in `lambda.config.js`; we ignore them.
+		//	We do not allow defining env variables in `.lambda/config.json`; we ignore them.
 		//	The reason for this is for information security:
 		//	- It is possible that someone would want to commit their configuration details to version control while keeping credentials separate.
-		//	- Keeping AWS Lambda Environmental Variables in `.env.lambda` lends itself to doing that.
+		//	- Keeping AWS Lambda Environmental Variables in `.lambda/.env` lends itself to doing that.
 		delete UpdateFunctionConfigurationCommandInput.Environment.Variables;
 		if( dot_env_dot_lambda ){
 			UpdateFunctionConfigurationCommandInput.Environment.Variables = dot_env_dot_lambda;
@@ -217,7 +227,7 @@ Then run 'npm run setupLocal' .
 	*	@param	{String}	params.S3Key			The mime-type of the file
 	*	@return	{Promise}							Resolves with the response object when the update is complete.
 	*/
-	async _waitUntilFunctionUpdated({
+	async #waitUntilFunctionUpdated({
 		FunctionName,
 	}){
 
@@ -252,14 +262,36 @@ Then run 'npm run setupLocal' .
 	//	@param	event	{Object}	The event payload being fed into the Lambda function.
 	//	@param	context	{Object}	The execition context being fed intot he Lambda function.
 	//	@return 		{*}			Proxies the value returned from the handler.
-	async execute(testEventFileLocation='test.event.json'){
-		const {handler} = await import(`${process.env.INIT_CWD}/index.js`);
+	async execute(
+		testEventFileLocation='.lambda/test_data/event.json',
+		testContextFileLocation='.lambda/test_data/context.json'
+	){
+
+		//	Derive the handler
+		const {pathToFile, exportName} = this.#getLambdaHandlerFromConfig();
+		const exports = await import(`${process.env.INIT_CWD}/${pathToFile}`);
+		const handler = exports[exportName];
+
 		const event = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/${testEventFileLocation}`));
-		const context = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/test.context.json`));
+		const context = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/${testEventFileLocation}`));
 		console.log('With:');
 		console.log("\t",'event',event);
 		console.log("\t",'context',context);
 		return await handler(event,context);
+	}
+
+	#getLambdaHandlerFromConfig(){
+		const [pathToFile, exportName] = UpdateFunctionConfigurationCommandInput.Handler.split('.');
+		return {
+			pathToFile: `${pathToFile}.js`,
+			exportName,
+		};
+	}
+
+	setConfigValue(key, value){
+		delete UpdateFunctionConfigurationCommandInput[key];
+		UpdateFunctionConfigurationCommandInput[key] = value;
+		return this;
 	}
 
 };

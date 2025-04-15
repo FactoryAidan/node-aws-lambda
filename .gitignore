@@ -3,5 +3,4 @@ node_modules
 
 # Ignore all .env files that are not .sample files.
 .env*
-!.env*.sample
 !**/Setup/Content/.env*
