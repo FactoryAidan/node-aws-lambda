@@ -15,7 +15,7 @@
   "author": "FactoryAidan",
   "license": "ISC",
   "homepage": "https://bitbucket.org/FactoryAidan/node-aws-lambda/src",
-  "devDependencies": {
+  "dependencies": {
     "@aws-sdk/client-lambda": "^3.787.0",
     "adm-zip": "^0.5.16",
     "dotenv": "^16.5.0",
