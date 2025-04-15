@@ -34,7 +34,7 @@ const UpdateFunctionConfigurationCommandInput_userDefined = JSON.parse(await FS.
 }));
 
 //	2.	Import default configuration
-import {UpdateFunctionCodeCommandInput as UpdateFunctionConfigurationCommandInput_default} from './UpdateFunctionConfigurationCommandInput.js';
+import {UpdateFunctionConfigurationCommandInput as UpdateFunctionConfigurationCommandInput_default} from './UpdateFunctionConfigurationCommandInput.js';
 
 //	3.	Merge the configurations
 const UpdateFunctionConfigurationCommandInput = {
