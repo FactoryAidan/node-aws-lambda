@@ -13,8 +13,14 @@ import dotenv from 'dotenv'
 dotenv.config({ path: `${process.env.INIT_CWD}/.env` });
 const {parsed: dot_env_dot_lambda} = dotenv.config({ path: `${process.env.INIT_CWD}/.lambda/.env` });
 
-//	Import JSON from absolute path.
-const UpdateFunctionConfigurationCommandInput = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/.lambda/config.json`).catch(error=>{
+//	-----------------------------
+//	1.	Get FunctionConfiguration defaults
+//	2.	Get FunctionConfiguration userDefined
+//	3.	Merge them so that userDefined properties overwrites defaults
+//	We do this so required properties not defined by the user are defined for us to use.
+//	-----------------------------
+//	1. 	Import JSON from absolute path.
+const UpdateFunctionConfigurationCommandInput_userDefined = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/.lambda/config.json`).catch(error=>{
 	switch(error.code){
 		case 'ENOENT':
 			console.log(
@@ -27,6 +33,16 @@ const UpdateFunctionConfigurationCommandInput = JSON.parse(await FS.readFile(`${
 	}
 }));
 
+//	2.	Import default configuration
+import {UpdateFunctionCodeCommandInput as UpdateFunctionConfigurationCommandInput_default} from './UpdateFunctionConfigurationCommandInput.js';
+
+//	3.	Merge the configurations
+const UpdateFunctionConfigurationCommandInput = {
+	...UpdateFunctionConfigurationCommandInput_default,
+	...UpdateFunctionConfigurationCommandInput_userDefined,
+};
+
+
 class Lambda {
 
 	defaults	=	{
@@ -37,9 +53,9 @@ class Lambda {
 			'\\.env',
 			'\\.git',
 			'package\\.lock',
-			'\\.lambda\\',
-			'@factoryaidan\\',
-			'test_data\\',
+			'\\.lambda\\\\',
+			'@factoryaidan\\\\',
+			'test_data\\\\',
 		],
 		source_directory			:	Paths.real_cwd.relative,
 	};
@@ -195,6 +211,9 @@ Then run 'npm run setup-local' .
 		if( dot_env_dot_lambda ){
 			UpdateFunctionConfigurationCommandInput.Environment.Variables = dot_env_dot_lambda;
 		}
+
+		console.log("\t","... Updating Lambda's configuration with:");
+		console.log(UpdateFunctionConfigurationCommandInput);
 
 		if( UpdateFunctionConfigurationCommandInput.Environment.Variables ){
 			console.log("\t","... Updating Lambda's 'process.env' with:")

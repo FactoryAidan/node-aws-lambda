@@ -1,7 +1,7 @@
 //	Reference:
 //	https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/clients/client-lambda/interfaces/updatefunctionconfigurationcommandinput.html
 
-const UpdateFunctionConfigurationCommandInput = {
+export const UpdateFunctionConfigurationCommandInput = {
 	// DeadLetterConfig
 	// Description
 	Environment:    {
@@ -21,5 +21,3 @@ const UpdateFunctionConfigurationCommandInput = {
 	// TracingConfig
 	// VpcConfig
 };
-
-export default UpdateFunctionConfigurationCommandInput;
