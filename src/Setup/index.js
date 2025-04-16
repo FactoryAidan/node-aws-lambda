@@ -10,21 +10,25 @@ class Setup {
 	}
 
 	async local(){
-		const promises = [];
-
-		promises.push(this.#createDirectory('.lambda'));
-		promises.push(this.#createDirectory('.lambda/test_data'));
-		promises.push(this.#createDirectory('src'));
-
-		promises.push(this.#writeFile('.env'));
-		promises.push(this.#writeFile('src/index.js'));
-		promises.push(this.#writeFile('.lambda/.env'));
-		promises.push(this.#writeFile('.lambda/config.json'));
-		promises.push(this.#writeFile('.lambda/README.md'));
-		promises.push(this.#writeFile('.lambda/test_data/context.json'));
-		promises.push(this.#writeFile('.lambda/test_data/event.json'));
-
-		return Promise.all(promises);
+		return Promise.resolve()
+			.then(()=>Promise.all([
+				//	Step 1: Root Directories
+				this.#createDirectory('.lambda'),
+				this.#createDirectory('src'),
+			])).then(()=>Promise.all([
+				//	Step 2: Subdirectories - depend on Root Directories
+				this.#createDirectory('.lambda/test_data'),
+			])).then(()=>Promise.all([
+				//	Step 3: Files - depend on all directories
+				this.#writeFile('.env'),
+				this.#writeFile('.lambda/.env'),
+				this.#writeFile('.lambda/config.json'),
+				this.#writeFile('.lambda/README.md'),
+				this.#writeFile('.lambda/test_data/context.json'),
+				this.#writeFile('.lambda/test_data/event.json'),
+				this.#writeFile('src/index.js'),
+			]))
+		;
 	}
 
 	async #writeFile(filename){
