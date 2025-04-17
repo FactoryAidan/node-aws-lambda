@@ -33,10 +33,14 @@ switch( argv.do ){
 		});
 		break;
 	case 'execute':
+		const started_at = Date.now();
 		console.log('🎬 Local ƛFunction execution started...');
 		Lambda.execute(argv.testEventFileLocation).then(response=>{
+			const ended_at = Date.now();
+			const elapsed_ms = ended_at - started_at;
+			console.log('👇 Return Value 👇')
 			console.log(response);
-			console.log('🏁 Local ƛFunction execution complete.');
+			console.log(`🏁 Local ƛFunction execution complete in '${elapsed_ms} ms' .`);
 		});
 		break;
 	case 'setupLocal':
