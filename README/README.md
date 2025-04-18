@@ -28,7 +28,7 @@ npm install https://FactoryAidan@bitbucket.org/FactoryAidan/aws-lambda.git;
     "deploy-everything": "node-aws-lambda --do=deploy",
     "deploy-code": "node-aws-lambda --do=deployCode",
     "deploy-configuration": "node-aws-lambda --do=deployConfiguration",
-    "execute": "node-aws-lambda --do=execute",
+    "execute": "node-aws-lambda --do=execute --verbose",
     "setup-local": "node-aws-lambda --do=setupLocal"
   }
 }

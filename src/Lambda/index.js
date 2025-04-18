@@ -281,10 +281,12 @@ Then run 'npm run setup-local' .
 	//	@param	event	{Object}	The event payload being fed into the Lambda function.
 	//	@param	context	{Object}	The execition context being fed intot he Lambda function.
 	//	@return 		{*}			Proxies the value returned from the handler.
-	async execute(
-		testEventFileLocation='.lambda/test_data/event.json',
-		testContextFileLocation='.lambda/test_data/context.json'
-	){
+	async execute(parameters={}){
+		const {
+			testEventFileLocation='.lambda/test_data/event.json',
+			testContextFileLocation='.lambda/test_data/context.json',
+			verbose=false,
+		} = parameters;
 
 		//	Derive the handler
 		const {pathToFile, exportName} = this.#getLambdaHandlerFromConfig();
@@ -292,10 +294,12 @@ Then run 'npm run setup-local' .
 		const handler = exports[exportName];
 
 		const event = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/${testEventFileLocation}`));
-		const context = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/${testEventFileLocation}`));
-		console.log('With:');
-		console.log("\t",'event',event);
-		console.log("\t",'context',context);
+		const context = JSON.parse(await FS.readFile(`${process.env.INIT_CWD}/${testContextFileLocation}`));
+		if( verbose ){
+			console.log('With:');
+			console.log("\t",'event',event);
+			console.log("\t",'context',context);
+		}
 		return await handler(event,context);
 	}
 

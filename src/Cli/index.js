@@ -35,7 +35,11 @@ switch( argv.do ){
 	case 'execute':
 		const started_at = Date.now();
 		console.log('🎬 Local ƛFunction execution started...');
-		Lambda.execute(argv.testEventFileLocation).then(response=>{
+		Lambda.execute({
+			testEventFileLocation: argv.testEventFileLocation,
+			testContextFileLocation: argv.testContextFileLocation,
+			verbose: argv.verbose,
+		}).then(response=>{
 			const ended_at = Date.now();
 			const elapsed_ms = ended_at - started_at;
 			console.log('👇 Return Value 👇')
