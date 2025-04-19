@@ -35,20 +35,20 @@ switch( argv.do ){
 		break;
 	case 'execute':
 		const started_at = Date.now();
-		console.log(chalk.dim('🎬 Local ƛFunction execution started...'));
-		console.log(chalk.bgGreen('⬇️	Log Output (below)	⬇️'));
+		console.log(chalk.bold('🎬 Local ƛFunction execution started...\n'));
+		console.log(chalk.dim.cyan('⬇️	Log Output (below)	⬇️\n'));
 		Lambda.execute({
 			testEventFileLocation: argv.testEventFileLocation,
 			testContextFileLocation: argv.testContextFileLocation,
 			verbose: argv.verbose,
 		}).then(response=>{
-			console.log(chalk.bgGreen('⬆️	Log Output (above)	⬆️'));
+			console.log(chalk.dim.cyan('\n⬆️	Log Output (above)	⬆️'));
 			const ended_at = Date.now();
 			const elapsed_ms = ended_at - started_at;
-			console.log(chalk.bgBlue('👇	Return Value (below)	👇'));
+			console.log(chalk.dim.green('👇	Return Value (below)	👇\n'));
 			console.log(response);
-			console.log(chalk.bgBlue('☝️	Return Value (above)	☝️'));
-			console.log(chalk.dim(`🏁 Local ƛFunction execution complete in '${chalk.bold.blue(elapsed_ms)} ms' .`));
+			console.log(chalk.dim.green('\n☝️	Return Value (above)	☝️\n'));
+			console.log(chalk.bold(`🏁 Local ƛFunction execution complete in '${chalk.bold.blue(elapsed_ms)} ms' .`));
 		});
 		break;
 	case 'setupLocal':
