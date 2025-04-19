@@ -6,7 +6,11 @@
   "type": "module",
   "scripts": {
     "test_01": "node ./tests/index.js;",
-    "test_02": "node-aws-lambda --do=deploy"
+    "test_02": "node-aws-lambda --do=deploy",
+    "test_03": "node-aws-lambda --do=execute",
+    "test_04": "node cli.js --do=execute",
+    "test_05": "node cli.js --do=synthetic_failure",
+    "test_06": "node cli.js --help"
   },
   "repository": {
     "type": "git",
