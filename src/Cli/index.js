@@ -1,3 +1,4 @@
+import chalk from 'chalk';
 import yargs from 'yargs';
 import {hideBin} from 'yargs/helpers';
 const argv	=	yargs( hideBin(process.argv) ).argv;
@@ -34,20 +35,20 @@ switch( argv.do ){
 		break;
 	case 'execute':
 		const started_at = Date.now();
-		console.log('🎬 Local ƛFunction execution started...');
-		console.log('⬇️	Log Output (below)	⬇️');
+		console.log(chalk.dim('🎬 Local ƛFunction execution started...'));
+		console.log(chalk.bgGreen('⬇️	Log Output (below)	⬇️'));
 		Lambda.execute({
 			testEventFileLocation: argv.testEventFileLocation,
 			testContextFileLocation: argv.testContextFileLocation,
 			verbose: argv.verbose,
 		}).then(response=>{
-			console.log('⬆️	Log Output (above)	⬆️');
+			console.log(chalk.bgGreen('⬆️	Log Output (above)	⬆️'));
 			const ended_at = Date.now();
 			const elapsed_ms = ended_at - started_at;
-			console.log('👇	Return Value (below)	👇');
+			console.log(chalk.bgBlue('👇	Return Value (below)	👇'));
 			console.log(response);
-			console.log('☝️	Return Value (above)	☝️');
-			console.log(`🏁 Local ƛFunction execution complete in '${elapsed_ms} ms' .`);
+			console.log(chalk.bgBlue('☝️	Return Value (above)	☝️'));
+			console.log(chalk.dim(`🏁 Local ƛFunction execution complete in '${chalk.bold.blue(elapsed_ms)} ms' .`));
 		});
 		break;
 	case 'setupLocal':
