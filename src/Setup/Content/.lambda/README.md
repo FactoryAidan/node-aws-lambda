@@ -1,6 +1,8 @@
+_Hint: You can read more in this npm package's main [README.md](https://bitbucket.org/FactoryAidan/node-aws-lambda/src/master/README/README.md#directory-structure)_
+
 # Configuration
 
-Contens of your `config.json` is intended to match the object schema of:
+Contens of your `config.json` is intended to match the ___object schema___ of AWS's [`UpdateFunctionConfigurationCommandInput`](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/Package/-aws-sdk-client-lambda/Interface/UpdateFunctionConfigurationCommandInput/):
 
 ```javascript
 UpdateFunctionConfigurationCommandInput {
@@ -32,4 +34,4 @@ AWS - Lambda Client - [`UpdateFunctionConfigurationCommandInput`](https://docs.a
 
 Define your Environment Variables within your project's `.lambda/.env` file.
 
->    Do not attempt to defined your Environment Variables in `.lambda/config.json` .
+>    ⚠️ Do not attempt to defined your Environment Variables in `.lambda/config.json` .

@@ -1,42 +1,65 @@
 # What's this?
 A package to locally develop & test code meant to run as an AWS Lambda... and then easily deploy that code.
 
-### Unimportant Note
-> Although usage can be made easier when a NPM package is installed globally, I personally hate when a project is not self-contained; things are supposed to '_have batteries included_'. Sorry if you think it's easier to bloat your machine with global modules.
-As a result of this philosophy, you must manually add some `"scripts"` commands to your existing `package.json` (_outlined below_).
-
 # How do I begin?
 
-Make a AWS Lambda in the AWS web-console. (_It has to exist before this module can upload to it._)
-
-> Create a new project folder, initialize npm into it, & install this package.
-
+ℹ️
+>	Start by assuming you already have a project folder, did `npm init;`, & installed this npm package.
+```bash
+npm install https://FactoryAidan@bitbucket.org/FactoryAidan/aws-lambda.git#v0.0.2;
 ```
-mkdir your_new_project_folder;
 
-cd your_new_project_folder;
+### 1️⃣ Make a AWS Lambda in the AWS web-console.
+>	(_The Lambda has to exist before this module can make updates to it._)
 
-npm init;
+### 2️⃣ Configuration Files:
+1.  `npm run setup-local;`
+1.  Put your __AWS IAM credentials__ & __AWS Region__ into `.env`.
+1.  Put your Lambda Function Name into `.lambda/config.json`.
 
-npm install https://FactoryAidan@bitbucket.org/FactoryAidan/aws-lambda.git;
-```
-> Put the following scripts in your project's `package.json`.
-```
+_Hint: More on configuration can be found in [./lambda/README.md](https://bitbucket.org/FactoryAidan/node-aws-lambda/src/master/src/Setup/Content/.lambda/README.md)_
+
+### 3️⃣ Put things in your `package.json`
+
+> Update `"scripts":` in your project's `package.json` with:
+```json
 {
-  "type": "module",
-  "scripts": {
-    "deploy-everything": "node-aws-lambda --do=deploy",
-    "deploy-code": "node-aws-lambda --do=deployCode",
-    "deploy-configuration": "node-aws-lambda --do=deployConfiguration",
-    "execute": "node-aws-lambda --do=execute --verbose",
-    "setup-local": "node-aws-lambda --do=setupLocal"
-  }
+	"type": "module",
+	"scripts": {
+		"deploy-code": "node-aws-lambda --do=deploy-code",
+		"deploy-configuration": "node-aws-lambda --do=deploy-configuration",
+		"deploy-everything": "node-aws-lambda --do=deploy-all",
+		"execute": "node-aws-lambda --do=execute",
+		"execute-verbose": "node-aws-lambda --do=execute --verbose",
+		"setup-local": "node-aws-lambda --do=setup-local"
+	}
 }
 ```
-> Initialize an boiler-plate Lambda function
-1.  `npm run setup-local;`
-1.  Put your **AWS IAM credentials** & target **AWS Region** into `.env`.
-1.  Put your Lambda Function Name into `.lambda/config.json`.
+
+
+
+#	Directory Structure
+
+```bash
+project/
+├─ .lambda/
+│	├─ test_data/
+│	│	├─ context.json
+│	│	└─ event.json
+│	│
+│	├─ .env 👀
+│	├─ config.json 👀
+│	└─ README.md
+│
+├─ src/
+│	└─ index.js
+│
+├─ .env 👀
+└─ package.json
+```
+
+>	These are created for you when you run `npm run setup-local;`\
+>	ℹ️ The files denoted with eyes (👀) you ___NEED___ to place values into after they are created.
 
 # How do I deploy?
 
@@ -48,7 +71,7 @@ npm run deploy-code;
 npm run deploy-configuration;
 ```
 
-Deploy both `code` & `configuration`:
+⚠️ Deploy both `code` & `configuration`:
 ```bash
 npm run deploy-all;
 ```
@@ -58,18 +81,31 @@ npm run deploy-all;
 ```
 npm run execute;
 ```
-> Your `index.js`'s handler function receives two arguments (_`event` & `context`_).\
-> You can control these arguments in your local environment by modifying the contents of `test.context.json` & `test.event.json`.\
-> Your `.env` file must be used for Environmental Variables. (_not `.env.lambda`_)
+>	ℹ️ AWS Lambdas receive two arguments (_`event`_ & _`context`_). Your `src/index.js`'s handler function works the same way.\
+>	You can populate test data in these for your local environment using the contents of:
+>	-	`.lambda/test_data/context.json`
+>	-	`.lambda/test_data/event.json`
 
-# Environmental Variables
+# Environment Variables
 
-`.env` is what local executions of your Lambda code consume.
-`.env.lambda` is what cloud executions of your Lambda code consume; these are deployed to the cloud for you but not used locally.
-
-> There will probably be some duplicated Variables between those two files... but that's how things are to keep things separate & senseful.
+-	`.lambda/.env` values are deployed to the cloud. Both local & cloud executions of your Lambda consume these values.
+-	`.env` is ___not___ for your Lambda's variables. Place here your local AWS credentials needed to interact between the CLI & the cloud.
+	-	_i.e. `AWS_ACCESS_KEY_ID` & `AWS_SECRET_ACCESS_KEY`_
 
 # Things you should know
 
-Running `npm run deployConfiguration` is **desctructive**.
-> Any definitions found in your `lambda.config.js` will **overwrite** settings stored in the cloud. However, any property not defined in your `lambda.config.js` will remain unchanged in the cloud.
+⚠️ Running `npm run deploy-configuration;` is ___desctructive___.
+
+>	Any properties ___defined___ in your `.lambda/config.json` will ___overwrite___ settings cloud.\
+>	However, any property ___not___ defined in your `.lambda/config.json` will remain unchanged in the cloud 👍.
+
+# Unimportant Note(s)
+
+1️⃣
+>	Although usage could have been made easier if this NPM package were designed to be installed globally, I strongy believe a project's dependencies should be self-contained; things are supposed to '_have batteries included_'.\
+>	Sorry to those that prefer global modules.\
+>	\
+>	As a result of this philosophy 😨, you must manually add some `"scripts"` commands to your existing `package.json` (_outlined below_).
+
+2️⃣
+>	Still working on note #2...
