@@ -20,7 +20,7 @@ const argv	=	yargs( hideBin(process.argv) ).options({
 	'verbose': {
 		alias: 'v',
 		demandOption: false,
-		default: 'false',
+		default: false,
 		describe: 'Local execution of Lambda gives verbose output',
 		type: 'boolean',
 	},
