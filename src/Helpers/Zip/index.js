@@ -5,7 +5,7 @@ export default class {
 
 	static from(
 		given_directory	=	'./',
-		ignore_patterns	=	['.env','.git'],
+		ignore_patterns	=	['.env','.git','.lambda']
 	){
 		//	Get File List
 		const file_list	=	listRecursive(given_directory,ignore_patterns);

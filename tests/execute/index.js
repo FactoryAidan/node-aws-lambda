@@ -1,4 +1,4 @@
-import Lambda from '../src/Lambda/index.js';
+import Lambda from '../../src/Lambda/index.js';
 // Lambda.deploy();
 
 // import {handler} from './handler.js';
@@ -9,5 +9,9 @@ import Lambda from '../src/Lambda/index.js';
 
 Lambda
     .setConfigValue('Handler','tests/handler.handler')
-    .execute('./tests/example.event.json','./tests/example.context.json')
+    .execute({
+		testEventFileLocation: './tests/example.event.json',
+		testContextFileLocation: './tests/example.context.json',
+		verbose: false,
+	})
 ;

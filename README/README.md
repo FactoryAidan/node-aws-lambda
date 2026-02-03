@@ -6,7 +6,7 @@ A package to locally develop & test code meant to run as an AWS Lambda... and th
 ℹ️
 >	Start by assuming you already have a project folder, did `npm init;`, & installed this npm package.
 ```bash
-npm install https://FactoryAidan@bitbucket.org/FactoryAidan/aws-lambda.git#v0.0.2;
+npm install --save-dev https://bitbucket.org/FactoryAidan/node-aws-lambda.git#v0.0.2;
 ```
 
 ###	1️⃣ Make a AWS Lambda using the AWS web-console
