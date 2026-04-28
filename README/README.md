@@ -1,111 +1,204 @@
-#	What's this?
-A package to locally develop & test code meant to run as an AWS Lambda... and then easily deploy that code.
+# What's this?
 
-#	How do I begin?
+A small tool to locally develop, test, and deploy code meant to run as an
+AWS Lambda. Target a single Lambda, a pnpm / npm / yarn workspace of them,
+plain JavaScript or TypeScript.
 
-ℹ️
->	Start by assuming you already have a project folder, did `npm init;`, & installed this npm package.
+# Getting started
+
+>   Assumes you already have a project folder, did `npm init;`, and installed
+>   this package.
+
 ```bash
-npm install --save-dev https://bitbucket.org/FactoryAidan/node-aws-lambda.git#v0.0.2;
+pnpm add --save-dev https://github.com/FactoryAidan/node-aws-lambda.git#v0.0.3;
 ```
 
-###	1️⃣ Make a AWS Lambda using the AWS web-console
->	(_The Lambda has to exist before this module can make updates to it._)
+```bash
+npm install --save-dev https://github.com/FactoryAidan/node-aws-lambda.git#v0.0.3;
+```
 
-###	2️⃣ Configuration Files:
-1.  `npm run setup-local;`
-1.  Put your __AWS IAM credentials__ & __AWS Region__ into `.env`.
-1.  Put your Lambda Function Name into `.lambda/config.json`.
+### 1️⃣ Make an AWS Lambda in the AWS console
 
-_Hint: More on configuration can be found in [./lambda/README.md](https://bitbucket.org/FactoryAidan/node-aws-lambda/src/master/src/Setup/Content/.lambda/README.md)_
+_The function has to exist before this package can update it._
 
-###	3️⃣ Put things in your `package.json`
+### 2️⃣ Scaffold configuration files
 
-> Update `"scripts":` in your project's `package.json` with:
+```bash
+npm run setup-local;
+```
+
+Then populate:
+
+-   `.env` (at the repo root, or nearest ancestor of the package dir) —
+    deploy-time AWS IAM credentials. node-aws-lambda walks up from the
+    package directory to find it.
+-   `.lambda/config.json` — AWS function configuration. Conforms to
+    [`UpdateFunctionConfigurationCommandInput`](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/clients/client-lambda/interfaces/updatefunctionconfigurationcommandinput.html).
+    **Must not contain `Environment.Variables`**.
+-   `.node-aws-lambda/config.json` — tool config. Must contain
+    `{ "build": { "command": "<shell command>" } }`.
+
+### 3️⃣ Wire scripts
+
 ```json
 {
-	"type": "module",
-	"scripts": {
-		"deploy-code": "node-aws-lambda --do=deploy-code",
-		"deploy-configuration": "node-aws-lambda --do=deploy-configuration",
-		"deploy-everything": "node-aws-lambda --do=deploy-all",
-		"execute": "node-aws-lambda --do=execute",
-		"execute-verbose": "node-aws-lambda --do=execute --verbose",
-		"setup-local": "node-aws-lambda --do=setup-local"
-	}
+  "type": "module",
+  "scripts": {
+    "build":                "node-aws-lambda --do=build",
+    "deploy-all":           "node-aws-lambda --do=deploy-all",
+    "deploy-code":          "node-aws-lambda --do=deploy-code",
+    "deploy-configuration": "node-aws-lambda --do=deploy-configuration",
+    "deploy-variables":     "node-aws-lambda --do=deploy-variables",
+    "execute":              "node-aws-lambda --do=execute",
+    "setup-local":          "node-aws-lambda --do=setup-local"
+  }
 }
 ```
 
+# Directory structure
 
-
-#	Directory Structure
-
-```bash
+```
 project/
+├─ .env                               👀 deploy-time AWS IAM credentials (walk-up target)
 ├─ .lambda/
-│	├─ test_data/
-│	│	├─ context.json
-│	│	└─ event.json
-│	│
-│	├─ .env 👀
-│	├─ config.json 👀
-│	└─ README.md
-│
+│   ├─ config.json                    👀 AWS UpdateFunctionConfigurationCommandInput
+│   ├─ .env.deployed                  👀 Pushed to cloud by --do=deploy-variables ONLY
+│   ├─ .env.local                     👀 Loaded by --do=execute ONLY
+│   ├─ test_data/
+│   │   ├─ event.json
+│   │   └─ context.json
+│   └─ README.md
+├─ .node-aws-lambda/
+│   ├─ config.json                    👀 { build: { command: "..." } }
+│   └─ bundle/                        (produced by build.command, zipped for deploy)
 ├─ src/
-│	└─ index.js
-│
-├─ .env 👀
+│   └─ index.js
 └─ package.json
 ```
 
->	These are created for you when you run `npm run setup-local;` \
->	ℹ️ The files denoted with eyes (👀) you will ___NEED___ to populate with values after they are created.
+# How does deploy work?
 
-#	How do I deploy?
+`--do=build`, `--do=deploy-code`, and `--do=deploy-all` each run your
+`build.command` in the package directory after wiping
+`.node-aws-lambda/bundle/`. That command must leave a zippable tree in
+`.node-aws-lambda/bundle/` (including a `node_modules/` for any production
+dependencies). node-aws-lambda zips that tree and sends it to AWS.
 
-Deploy one of `code` or `configuration` (_to save deployment time_):
+`--do=deploy-configuration` sends `.lambda/config.json` (minus `Environment`)
+to AWS. It does **not** build, and it does **not** touch
+`Environment.Variables`.
+
+`--do=deploy-variables` sends `.lambda/.env.deployed` values to AWS as
+`Environment.Variables`. If the file is missing, the command hard-errors
+instead of silently clearing production variables.
+
+# `build.command` examples
+
+The `build.command` is free-form shell. Below are starting templates for
+common combinations. All of them end with a `.node-aws-lambda/bundle/`
+directory that node-aws-lambda can zip and upload.
+
+## JavaScript
+
+### pnpm monorepo
+
+```json
+{
+  "build": {
+    "command": "pnpm deploy --filter . --prod .node-aws-lambda/bundle"
+  }
+}
+```
+
+`pnpm deploy --prod` materialises a self-contained tree (including real
+`node_modules/`, not symlinks) at the target path. Suitable for zipping.
+
+### npm (standalone or monorepo)
+
+```json
+{
+  "build": {
+    "command": "mkdir -p .node-aws-lambda/bundle && cp -R src package.json .node-aws-lambda/bundle/ && npm install --omit=dev --prefix .node-aws-lambda/bundle"
+  }
+}
+```
+
+### yarn (standalone or monorepo)
+
+```json
+{
+  "build": {
+    "command": "mkdir -p .node-aws-lambda/bundle && cp -R src package.json yarn.lock .node-aws-lambda/bundle/ && cd .node-aws-lambda/bundle && yarn install --production --frozen-lockfile"
+  }
+}
+```
+
+## TypeScript
+
+Every TypeScript Lambda has its own `tsconfig.json` that extends a repo-root
+`tsconfig.base.json` (see the monorepo docs), targeting `src/` as `rootDir`
+and `.node-aws-lambda/bundle/` as `outDir`. The Lambda's `Handler` stays
+`index.handler` because `tsc` emits `index.js` into the bundle.
+
+### pnpm monorepo + TypeScript
+
+```json
+{
+  "build": {
+    "command": "pnpm deploy --filter . --prod .node-aws-lambda/bundle && pnpm exec tsc --project tsconfig.json"
+  }
+}
+```
+
+### npm + TypeScript
+
+```json
+{
+  "build": {
+    "command": "mkdir -p .node-aws-lambda/bundle && cp -R package.json .node-aws-lambda/bundle/ && npm install --omit=dev --prefix .node-aws-lambda/bundle && npx tsc --project tsconfig.json"
+  }
+}
+```
+
+### yarn + TypeScript
+
+```json
+{
+  "build": {
+    "command": "mkdir -p .node-aws-lambda/bundle && cp package.json yarn.lock .node-aws-lambda/bundle/ && (cd .node-aws-lambda/bundle && yarn install --production --frozen-lockfile) && yarn tsc --project tsconfig.json"
+  }
+}
+```
+
+# Local execution
 
 ```bash
-npm run deploy-code;
-#  or
-npm run deploy-configuration;
-```
-
-⚠️ Deploy both `code` & `configuration`:
-```bash
-npm run deploy-all;
-```
-
-#	How do I test locally?
-
-```
 npm run execute;
 ```
->	ℹ️ AWS Lambdas receive two arguments (_`event`_ & _`context`_). Your `src/index.js`'s handler function works the same way. \
->	You can populate test data in these for your local environment using the contents of:
->	-	`.lambda/test_data/context.json`
->	-	`.lambda/test_data/event.json`
 
-#	Environment Variables
+What happens:
 
--	`.lambda/.env` values are deployed to the cloud. Both local & cloud executions of your Lambda consume these values.
--	`.env` is ___not___ for your Lambda's variables. Place here your local AWS credentials needed to interact between the CLI & the cloud.
-	-	_i.e. `AWS_ACCESS_KEY_ID` & `AWS_SECRET_ACCESS_KEY`_
+1.  `build.command` runs (so you're executing the exact bundle you'd deploy).
+2.  `.lambda/.env.local` (if present) is loaded into `process.env` — without
+    overriding existing shell vars.
+3.  The handler is imported from `.node-aws-lambda/bundle/` using the
+    `Handler` field from `.lambda/config.json`.
+4.  `.lambda/test_data/event.json` and `.lambda/test_data/context.json` are
+    passed as the two arguments.
 
-#	Things you should know
+# Environment variables overview
 
-⚠️ Running `npm run deploy-configuration;` is ___destructive___.
+| File                      | Loaded where               | Pushed to AWS?                        |
+| :------------------------ | :------------------------- | :------------------------------------ |
+| `.env` (walk-up)          | CLI process                | No (AWS SDK reads from `process.env`) |
+| `.lambda/.env.deployed`   | —                          | Yes — by `--do=deploy-variables` only |
+| `.lambda/.env.local`      | `--do=execute` process     | No                                    |
 
->	Any properties ___defined___ in your `.lambda/config.json` will ___overwrite___ settings cloud. \
->	However, any property ___not___ defined in your `.lambda/config.json` will remain unchanged in the cloud 👍.
+# Destructive operation warning
 
-#	Unimportant Note(s)
+⚠️ `--do=deploy-configuration` is destructive. Fields present in
+`.lambda/config.json` overwrite the function's AWS state; fields absent are
+left alone. `--do=deploy-variables` is also destructive — it replaces the
+cloud function's `Environment.Variables` in full.
 
-1️⃣
->	Although usage could have been made easier if this NPM package were designed to be installed globally, I strongy believe a project's dependencies should be self-contained; things are supposed to '_have batteries included_'. \
->	Sorry to those that prefer global modules. \
->	 \
->	As a result of this philosophy 😨, you must manually add some `"scripts"` commands to your existing `package.json` (_outlined below_).
-
-2️⃣
->	Still working on note #2...
+See [Migration notes](./MIGRATION.md) for upgrade steps from `0.0.2`.

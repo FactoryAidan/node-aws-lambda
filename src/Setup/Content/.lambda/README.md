@@ -1,37 +1,23 @@
-_Hint: You can read more in this npm package's main [README.md](https://bitbucket.org/FactoryAidan/node-aws-lambda/src/master/README/README.md#directory-structure)_
+# `.lambda/` directory
 
-# Configuration
+This directory holds AWS-schema-adjacent configuration for a single Lambda function.
 
-Contens of your `config.json` is intended to match the ___object schema___ of AWS's [`UpdateFunctionConfigurationCommandInput`](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/Package/-aws-sdk-client-lambda/Interface/UpdateFunctionConfigurationCommandInput/):
+## Files
 
-```javascript
-UpdateFunctionConfigurationCommandInput {
-	// DeadLetterConfig
-	// Description
-	Environment:    {
-		// Variables:  {},	//	DO NOT ASSIGN VARIABLES HERE! Use `.lambda/.env` instead. Populate it just like you would a normal `.env`.
-	},
-	// FileSystemConfigs
-	FunctionName		:	'test_internet_subnet',
-	Handler				:	'src/index.handler',		//	{Filename}.{Export} that will handle
-	// ImageConfig
-	// KMSKeyArn
-	// Layers
-	MemorySize       :   128
-	// RevisionId
-	// Role
-	Runtime				:	'nodejs22.x',
-	Timeout             :   3
-	// TracingConfig
-	// VpcConfig
-}
-```
+-   `config.json` &mdash; AWS `UpdateFunctionConfigurationCommandInput` payload.
+    Must **not** contain `Environment.Variables`. node-aws-lambda will refuse
+    to load a `config.json` that defines it.
+-   `.env.deployed` &mdash; key/value pairs pushed to the cloud function's
+    `Environment.Variables` **only** by `node-aws-lambda --do=deploy-variables`.
+    Never touched by `--do=deploy-all`, `--do=deploy-code`, or
+    `--do=deploy-configuration`.
+-   `.env.local` &mdash; loaded into `process.env` by `--do=execute` only.
+    Never pushed to AWS.
+-   `test_data/event.json`, `test_data/context.json` &mdash; arguments #1 and #2
+    passed to your handler during `--do=execute`.
 
-#### Reference(s):
-AWS - Lambda Client - [`UpdateFunctionConfigurationCommandInput`](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/clients/client-lambda/interfaces/updatefunctionconfigurationcommandinput.html)
+## Tool configuration
 
-# Environment Variables
-
-Define your Environment Variables within your project's `.lambda/.env` file.
-
->    ⚠️ Do not attempt to defined your Environment Variables in `.lambda/config.json` .
+The build command lives in a sibling file at `../.node-aws-lambda/config.json`
+so `.lambda/config.json` can strictly conform to AWS's
+[`UpdateFunctionConfigurationCommandInput`](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/clients/client-lambda/interfaces/updatefunctionconfigurationcommandinput.html) schema.

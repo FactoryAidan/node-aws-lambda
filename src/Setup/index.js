@@ -1,84 +1,87 @@
-import FS from 'fs/promises';
-import {fileURLToPath} from 'url';
-import path from 'path';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+import {
+	doesPathExist,
+	ensureDirectoryExists,
+	readFileAsText,
+	writeTextToFile,
+} from '../Helpers/System/index.js';
+
+
+/**
+ *	Files and directories scaffolded by `--do=setup-local`. Paths are relative
+ *	to `process.cwd()` (which is the Lambda package directory when invoked as
+ *	an npm/pnpm script).
+ */
+const DIRECTORIES_TO_CREATE = [
+	'.lambda',
+	'.lambda/test_data',
+	'.node-aws-lambda',
+	'src',
+];
+
+const FILES_TO_CREATE = [
+	'.env.example',
+	'.lambda/.env.deployed.example',
+	'.lambda/.env.local.example',
+	'.lambda/README.md',
+	'.lambda/config.json',
+	'.lambda/test_data/context.json',
+	'.lambda/test_data/event.json',
+	'.node-aws-lambda/config.json',
+	'src/index.js',
+];
+
 
 class Setup {
 
 	static from(){
-		const instance = new Setup();
-		return instance;
+		return new Setup();
 	}
 
 	async local(){
-		return Promise.resolve()
-			.then(()=>Promise.all([
-				//	Step 1: Root Directories
-				this.#createDirectory('.lambda'),
-				this.#createDirectory('src'),
-			])).then(()=>Promise.all([
-				//	Step 2: Subdirectories - depend on Root Directories
-				this.#createDirectory('.lambda/test_data'),
-			])).then(()=>Promise.all([
-				//	Step 3: Files - depend on all directories
-				this.#writeFile('.env'),
-				this.#writeFile('.lambda/.env'),
-				this.#writeFile('.lambda/config.json'),
-				this.#writeFile('.lambda/README.md'),
-				this.#writeFile('.lambda/test_data/context.json'),
-				this.#writeFile('.lambda/test_data/event.json'),
-				this.#writeFile('src/index.js'),
-			]))
-		;
+		for( const directory of DIRECTORIES_TO_CREATE ){
+			this.#createDirectory( directory );
+		}
+		for( const file of FILES_TO_CREATE ){
+			this.#writeFile( file );
+		}
 	}
 
-	async #writeFile(filename){
+	#writeFile( relativeFilePath ){
+		const moduleDirectory = this.#getModuleDirectoryAsAbsolutePath();
+		const sourcePath      = join( moduleDirectory, 'Content', relativeFilePath );
 
-		const __dirname = this.#getModuleDirectoryAsAbsolutePath();
+		if( doesPathExist( relativeFilePath ) ){
+			console.log( "\t", `🙅 📄 File Exists Already. Will not overwrite: ${relativeFilePath}` );
+			return;
+		}
 
-		return FS.access(filename).then(
-			function(){
-				console.log("\t",`🙅 📄 File Exists Already. Will not overwrite: ${filename}`);
-			},
-			function(error){
-				return FS.readFile(`${__dirname}/Content/${filename}`).then(
-					function(data){
-						return FS.writeFile(filename,data).then(function(){
-							console.log("\t",`✅ Created local file: ${filename}`);
-						});
-					},
-					function(error){
-						console.error(error);
-					}
-				);
-			}
-		);
+		try {
+			const contents = readFileAsText( sourcePath );
+			writeTextToFile( relativeFilePath, contents );
+			console.log( "\t", `✅ Created local file: ${relativeFilePath}` );
+		}
+		catch( error ){
+			console.error( `Failed to create ${relativeFilePath}:`, error );
+		}
 	}
 
-	async #createDirectory(dirname){
-		const relativePathToDirectory = `${dirname}`;
-
-		await FS.mkdir(relativePathToDirectory, { recursive: false }).then(
-			function(){
-				console.log("\t",`✅ Created local directory: ${relativePathToDirectory}`);
-			},function(error){
-				switch(error.code){
-					case 'EEXIST':
-						console.log("\t",`🙅 📁 Directory Exists Already: ${relativePathToDirectory}`);
-						break;
-					default:
-						console.error(error);
-				}
-			}
-		);
+	#createDirectory( relativeDirectoryPath ){
+		if( doesPathExist( relativeDirectoryPath ) ){
+			console.log( "\t", `🙅 📁 Directory Exists Already: ${relativeDirectoryPath}` );
+			return;
+		}
+		ensureDirectoryExists( relativeDirectoryPath );
+		console.log( "\t", `✅ Created local directory: ${relativeDirectoryPath}` );
 	}
 
 	#getModuleDirectoryAsAbsolutePath(){
-		const __filename = fileURLToPath(import.meta.url);
-		const __dirname = path.dirname(__filename);
-		// console.log(`CWD name 👉️ ${__dirname}`);
-		return __dirname;
+		return dirname( fileURLToPath( import.meta.url ) );
 	}
 
-};
+}
+
 
 export default Setup.from();
