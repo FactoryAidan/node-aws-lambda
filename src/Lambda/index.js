@@ -16,16 +16,20 @@ import {
 import { resolvePackageDir } from '../Helpers/Package/index.js';
 import {
 	loadAwsFunctionConfig,
-	loadNodeAwsLambdaConfig,
 	resolveBundleDir,
+	resolveDepsDir,
 	resolveDeployedEnvFile,
 	resolveLocalEnvFile,
 	resolveTestDataPaths,
 	resolveWorkspaceRoot,
 } from '../Helpers/Config/index.js';
+import { detectPackageManager } from '../Helpers/PackageManager/index.js';
 import {
+	copyFile,
+	copyPathRecursively,
 	doesPathExist,
-	executeShellCommand,
+	ensureDirectoryExists,
+	listDirectoryEntries,
 	readFileAsText,
 	removeDirectoryRecursively,
 } from '../Helpers/System/index.js';
@@ -61,9 +65,10 @@ class Lambda {
 
 		this.packageDirectory      = resolvePackageDir();
 		this.ignorePatterns        = [ ...Lambda.defaultIgnorePatterns, ...extraPatterns ];
-		this.bundleDirectory       = resolveBundleDir();
 		this.awsFunctionConfig     = loadAwsFunctionConfig();
-		this.nodeAwsLambdaConfig   = loadNodeAwsLambdaConfig();
+		this.bundleDirectory       = resolveBundleDir( this.awsFunctionConfig.FunctionName );
+		this.depsDirectory         = resolveDepsDir( this.awsFunctionConfig.FunctionName );
+		this.packageManager        = null;
 		this.client                = client ?? this.#createClient();
 		this.waitUntilFunctionUpdated = waiter ?? waitUntilFunctionUpdated;
 	}
@@ -80,50 +85,79 @@ class Lambda {
 
 
 	/**
-	 *	Produce a fresh bundle directory by:
-	 *		1.	Deleting the existing bundle directory (if any).
-	 *		2.	Running the user-authored `build.command` from `.node-aws-lambda/config.json`
-	 *			in `packageDir` with inherited stdio.
+	 *	Produce a fresh generated bundle directory.
 	 *
-	 *	The command is fully owned by the user - node-aws-lambda has no opinion
-	 *	about pnpm / npm / tsc / esbuild / etc. It just runs whatever is declared.
-	 *
-	 *	Environment variables exported into the build command:
-	 *		-	`NODE_AWS_LAMBDA_BUNDLE_DIR` - absolute path to the resolved
-	 *			bundle directory. Author your command against this so the tool
-	 *			stays in control of where the bundle lands. Example:
-	 *				`pnpm deploy --filter . --prod "$NODE_AWS_LAMBDA_BUNDLE_DIR"`
-	 *		-	`NPM_CONFIG_NODE_LINKER=hoisted` - see comment below.
+	 *	JavaScript Lambdas materialize directly into the final bundle.
+	 *	TypeScript Lambdas compile into the final bundle and materialize
+	 *	production dependencies into a sibling staging directory, then copy
+	 *	only runtime dependency artifacts into the final bundle.
 	 */
 	async build(){
 		console.log( `🔨 Cleaning and rebuilding: ${this.bundleDirectory}` );
 		removeDirectoryRecursively( this.bundleDirectory );
+		removeDirectoryRecursively( this.depsDirectory );
 
-		console.log( `🔨 Running build.command: ${this.nodeAwsLambdaConfig.build.command}` );
-		executeShellCommand( this.nodeAwsLambdaConfig.build.command, {
-			workingDirectory: this.packageDirectory,
-			//	Force a hoisted, symlink-free node_modules/ in the bundle. pnpm's
-			//	default (symlinked) layout works locally — Node follows real-path
-			//	from the caller into the virtual store — but AWS Lambda's zip +
-			//	runtime can't traverse the same path. Transitive deps like
-			//	@smithy/config-resolver that only live under .pnpm/ become
-			//	unreachable once the zip flattens the direct-dep symlinks.
-			//	Hoisted layout sidesteps the issue entirely: every package ends
-			//	up at bundle/node_modules/<pkg>/ with no .pnpm/ store.
-			//
-			//	Merge order: parent env first, then our overrides, so we win
-			//	against an ambient NPM_CONFIG_NODE_LINKER. A user can still
-			//	override per-Lambda by prefixing their build.command with
-			//	`NPM_CONFIG_NODE_LINKER=... ` because shell-inline env is
-			//	applied to the spawned pnpm process *after* the env we pass in.
-			environmentVariables: {
-				...process.env,
-				NPM_CONFIG_NODE_LINKER:      'hoisted',
-				NODE_AWS_LAMBDA_BUNDLE_DIR:  this.bundleDirectory,
-			},
-		});
+		if( this.#isTypeScriptPackage() ){
+			this.#buildTypeScriptPackage();
+		}
+		else {
+			this.#buildJavaScriptPackage();
+		}
 
-		//	`pnpm deploy --prod <bundle>` places a self-referential symlink for
+		this.#finalizeBundle();
+	}
+
+
+	#buildJavaScriptPackage(){
+		const packageManager = this.#getPackageManager();
+		console.log( `🔨 Building JavaScript Lambda with ${packageManager.name}` );
+
+		if( packageManager.name === 'pnpm' ){
+			packageManager.materializeProductionPackage(
+				this.bundleDirectory,
+				this.#buildEnvironmentVariables()
+			);
+			return;
+		}
+
+		this.#copyRuntimePackageFiles( this.packageDirectory, this.bundleDirectory );
+		packageManager.materializeProductionPackage(
+			this.bundleDirectory,
+			this.#buildEnvironmentVariables()
+		);
+	}
+
+
+	#buildTypeScriptPackage(){
+		const packageManager = this.#getPackageManager();
+		console.log( `🔨 Building TypeScript Lambda with ${packageManager.name}` );
+
+		packageManager.compileTypeScript(
+			this.bundleDirectory,
+			this.#buildEnvironmentVariables()
+		);
+
+		if( packageManager.name === 'pnpm' ){
+			packageManager.materializeProductionPackage(
+				this.depsDirectory,
+				this.#buildEnvironmentVariables()
+			);
+		}
+		else {
+			this.#copyRuntimePackageMetadata( this.packageDirectory, this.depsDirectory );
+			packageManager.materializeProductionPackage(
+				this.depsDirectory,
+				this.#buildEnvironmentVariables()
+			);
+		}
+
+		this.#copyRuntimeDependencyArtifacts( this.depsDirectory, this.bundleDirectory );
+	}
+
+
+	#finalizeBundle(){
+
+		//	`pnpm deploy --prod <target>` places a self-referential symlink for
 		//	the deployed package itself inside the bundle's virtual store
 		//	(e.g. bundle/node_modules/.pnpm/node_modules/<pkg> -> ../../../../..),
 		//	whose resolved target is the *source* package directory. The link
@@ -133,50 +167,133 @@ class Lambda {
 		removeSymlinksEscapingDirectory( this.bundleDirectory );
 
 		//	Independent of the bundle's own self-referential symlink, pnpm
-		//	deterministically stamps a workspace-relative mirror of the
-		//	bundle path back inside the source package. Whatever the bundle's
-		//	workspace-relative path is (`<repoRoot>/.node-aws-lambda/<name>`
-		//	or, in the legacy in-package layout, `<pkg>/.node-aws-lambda/bundle`),
-		//	pnpm produces an empty `<packageDir>/<that-same-relative-path>/`
-		//	containing only a populated `node_modules/.bin/` of broken symlinks.
-		//	The bundle itself is unaffected, but this debris pollutes `git
-		//	status`, can confuse later directory walkers, and serves no purpose
-		//	at any stage. Remove it here.
-		this.#removeWorkspaceMirrorGhost();
+		//	deterministically stamps a workspace-relative mirror of the pnpm
+		//	deploy target path back inside the source package. Remove any ghosts
+		//	from both possible pnpm targets: the final bundle for JavaScript and
+		//	the dependency staging directory for TypeScript.
+		this.#removeWorkspaceMirrorGhost( this.bundleDirectory );
+		this.#removeWorkspaceMirrorGhost( this.depsDirectory );
 
 		//	Prune dev-only / tool-only files out of the bundle *on disk* so the
 		//	directory mirrors exactly what will be zipped and deployed. Makes the
 		//	bundle safely inspectable before deploy.
 		console.log( `🧹 Pruning dev/tool-only files from bundle` );
 		pruneDirectoryRecursively( this.bundleDirectory, this.ignorePatterns );
+		this.#validateGeneratedBundle();
+	}
+
+
+	#isTypeScriptPackage(){
+		return doesPathExist( join( this.packageDirectory, 'tsconfig.json' ) );
+	}
+
+
+	#getPackageManager(){
+		this.packageManager ??= detectPackageManager( this.packageDirectory );
+		return this.packageManager;
+	}
+
+
+	#buildEnvironmentVariables( extra = {} ){
+		//	Force a hoisted, symlink-free node_modules/ in generated artifacts.
+		//	pnpm's default symlinked layout works locally, but AWS Lambda's zip +
+		//	runtime can't traverse the same path. Hoisted layout gives Lambda a
+		//	plain node_modules/ tree.
+		return {
+			...process.env,
+			NPM_CONFIG_NODE_LINKER:     'hoisted',
+			NODE_AWS_LAMBDA_BUNDLE_DIR: this.bundleDirectory,
+			NODE_AWS_LAMBDA_DEPS_DIR:   this.depsDirectory,
+			...extra,
+		};
+	}
+
+
+	#copyRuntimePackageMetadata( sourceDirectory, targetDirectory ){
+		ensureDirectoryExists( targetDirectory );
+
+		for( const filename of [ 'package.json', 'package-lock.json' ] ){
+			const source = join( sourceDirectory, filename );
+			if( doesPathExist( source ) ){
+				copyFile( source, join( targetDirectory, filename ) );
+			}
+		}
+	}
+
+
+	#copyRuntimeDependencyArtifacts( sourceDirectory, targetDirectory ){
+		this.#copyRuntimePackageMetadata( sourceDirectory, targetDirectory );
+
+		const sourceNodeModules = join( sourceDirectory, 'node_modules' );
+		if( doesPathExist( sourceNodeModules ) ){
+			copyPathRecursively( sourceNodeModules, join( targetDirectory, 'node_modules' ) );
+		}
+	}
+
+
+	#copyRuntimePackageFiles( sourceDirectory, targetDirectory ){
+		ensureDirectoryExists( targetDirectory );
+
+		const entriesToSkip = new Set([
+			'.git',
+			'.lambda',
+			'.node-aws-lambda',
+			'node_modules',
+		]);
+
+		const entries = listDirectoryEntries( sourceDirectory );
+		for( const entry of entries ){
+			if( entriesToSkip.has( entry ) ) continue;
+			copyPathRecursively( join( sourceDirectory, entry ), join( targetDirectory, entry ) );
+		}
+	}
+
+
+	#validateGeneratedBundle(){
+		const { pathToFile, exportName } = this.#getLambdaHandlerFromConfig();
+		const handlerPath = join( this.bundleDirectory, pathToFile );
+
+		if( !doesPathExist( handlerPath ) ){
+			throw new ExpectedError(
+				`Generated bundle is missing configured handler file.\n`
+				+ `FunctionName: ${this.awsFunctionConfig.FunctionName}\n`
+				+ `Handler: ${this.awsFunctionConfig.Handler}\n`
+				+ `Expected file: ${handlerPath}\n`
+				+ `If this is a TypeScript Lambda, make sure tsconfig.json preserves the handler path in outDir.`
+			);
+		}
+
+		if( !exportName ){
+			throw new ExpectedError(
+				`Invalid Lambda Handler '${this.awsFunctionConfig.Handler}'.\n`
+				+ `Expected the format '<path>.<exportName>', for example 'src/index.handler'.`
+			);
+		}
 	}
 
 
 	/**
-	 *	Remove the workspace-mirror ghost that `pnpm deploy --prod <bundle>`
-	 *	leaves at `<packageDir>/<workspace-relative-bundle-path>/`. The path
-	 *	is deterministic: it's exactly the bundle dir's workspace-relative
+	 *	Remove the workspace-mirror ghost that `pnpm deploy --prod <target>`
+	 *	leaves at `<packageDir>/<workspace-relative-target-path>/`. The path
+	 *	is deterministic: it's exactly the target dir's workspace-relative
 	 *	form, mirrored back inside the package's source dir. Containing only
 	 *	an empty `node_modules/.bin/` of broken symlinks, it's never useful.
 	 *
 	 *	Skipped when:
-	 *		-	The package isn't inside a pnpm workspace (no leak class
-	 *			applies; the legacy in-package bundle layout is in use).
-	 *		-	The bundle dir IS at its workspace-relative location inside
-	 *			the package (legacy `<pkg>/.node-aws-lambda/bundle/` layout
-	 *			when the package happens to also be the workspace root).
-	 *			Removing it would delete the actual bundle.
+	 *		-	The package isn't inside a pnpm workspace (no leak class applies).
+	 *		-	The generated target already lives at that package-relative path.
+	 *			Removing it would delete the actual generated artifact.
 	 *		-	No ghost path exists (clean build, nothing to do).
 	 */
-	#removeWorkspaceMirrorGhost(){
+	#removeWorkspaceMirrorGhost( targetDirectory ){
 		const workspaceRoot = resolveWorkspaceRoot( this.packageDirectory );
 		if( !workspaceRoot )	return;
 
-		const workspaceRelativeBundlePath = relative( workspaceRoot, this.bundleDirectory );
-		if( !workspaceRelativeBundlePath || workspaceRelativeBundlePath.startsWith( '..' ) )	return;
+		const workspaceRelativeTargetPath = relative( workspaceRoot, targetDirectory );
+		if( !workspaceRelativeTargetPath || workspaceRelativeTargetPath.startsWith( '..' ) )	return;
 
-		const ghostPath = join( this.packageDirectory, workspaceRelativeBundlePath );
-		if( ghostPath === this.bundleDirectory )	return;	//	don't delete the real bundle
+		const ghostPath = join( this.packageDirectory, workspaceRelativeTargetPath );
+		if( ghostPath === targetDirectory )	return;	//	don't delete the real generated directory
 		if( !doesPathExist( ghostPath ) )	return;
 
 		console.log( `🧽 Removing pnpm workspace-mirror ghost: ${ghostPath}` );
@@ -351,7 +468,11 @@ class Lambda {
 
 
 	#getLambdaHandlerFromConfig(){
-		const [ pathToFile, exportName ] = this.awsFunctionConfig.Handler.split( '.' );
+		const handler = this.awsFunctionConfig.Handler;
+		const separatorIndex = handler.lastIndexOf( '.' );
+		const pathToFile = separatorIndex === -1 ? handler : handler.slice( 0, separatorIndex );
+		const exportName = separatorIndex === -1 ? '' : handler.slice( separatorIndex + 1 );
+
 		return {
 			pathToFile: `${pathToFile}.js`,
 			exportName,

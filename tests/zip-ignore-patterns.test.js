@@ -144,3 +144,21 @@ test( 'AWS_LAMBDA_IGNORE_SOURCE_PATTERNS augments, not replaces, the default set
 		else process.env.AWS_LAMBDA_IGNORE_SOURCE_PATTERNS = originalEnv;
 	}
 });
+
+
+test( 'Zip.from stores paths relative to bundle roots with regex-sensitive characters', function(){
+	const root = realpathSync( mkdtempSync( join( tmpdir(), 'nal-zip-test.with+[chars]-' ) ) );
+	mkdirSync( join( root, 'src' ), { recursive: true });
+	writeFileSync( join( root, 'index.js' ), 'export const handler = async () => {};' );
+	writeFileSync( join( root, 'src', 'helper.js' ), 'export const helper = () => 1;' );
+
+	const zip = Zip.from( root, [] );
+	const names = zipEntryNames( zip );
+
+	assert.ok( names.includes( 'index.js' ) );
+	assert.ok( names.includes( 'src/helper.js' ) );
+	assert.ok(
+		names.every( name => !name.includes( root ) ),
+		`expected zip entry names to be relative, got:\n  ${names.join('\n  ')}`
+	);
+});

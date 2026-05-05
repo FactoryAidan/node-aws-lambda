@@ -6,8 +6,11 @@
  *	directly. The wrappers are intentionally thin so mocks in tests are simple.
  */
 import {
+	cpSync,
 	existsSync,
 	mkdirSync,
+	copyFileSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -30,6 +33,34 @@ export function removeDirectoryRecursively( path ){
  */
 export function ensureDirectoryExists( path ){
 	mkdirSync( path, { recursive: true } );
+}
+
+/**
+ *	Copy a file, replacing the destination if it already exists.
+ *	@param {string} source
+ *	@param {string} destination
+ */
+export function copyFile( source, destination ){
+	copyFileSync( source, destination );
+}
+
+
+/**
+ *	Copy a file or directory recursively, replacing the destination if needed.
+ *	@param {string} source
+ *	@param {string} destination
+ */
+export function copyPathRecursively( source, destination ){
+	cpSync( source, destination, { recursive: true, force: true } );
+}
+
+/**
+ *	List directory entry names.
+ *	@param {string} path
+ *	@return {string[]}
+ */
+export function listDirectoryEntries( path ){
+	return readdirSync( path );
 }
 
 
@@ -89,6 +120,9 @@ export function executeShellCommand( command, {
 export default {
 	removeDirectoryRecursively,
 	ensureDirectoryExists,
+	copyFile,
+	copyPathRecursively,
+	listDirectoryEntries,
 	doesPathExist,
 	readFileAsText,
 	writeTextToFile,

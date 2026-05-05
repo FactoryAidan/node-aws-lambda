@@ -1,7 +1,6 @@
 /**
- *	Enforcement of the two per-package config files:
+ *	Enforcement of the per-package Lambda config:
  *		.lambda/config.json             (AWS schema; Environment.Variables forbidden)
- *		.node-aws-lambda/config.json    (tool config; build.command required)
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +10,6 @@ import { join } from 'node:path';
 
 import {
 	loadAwsFunctionConfig,
-	loadNodeAwsLambdaConfig,
 } from '../src/Helpers/Config/index.js';
 
 
@@ -24,39 +22,6 @@ function makePackageDirectory( label ){
 function useFixture( pkg ){
 	process.env.LAMBDA_PACKAGE_DIR = pkg;
 }
-
-
-//	-----------------------------
-//	loadNodeAwsLambdaConfig
-//	-----------------------------
-test( 'loadNodeAwsLambdaConfig: hard-error when file is missing', () => {
-	useFixture( makePackageDirectory( 'nal-missing' ) );
-	assert.throws( loadNodeAwsLambdaConfig, /requires a config file at:/ );
-});
-
-test( 'loadNodeAwsLambdaConfig: hard-error when build.command is missing', () => {
-	const pkg = makePackageDirectory( 'nal-no-command' );
-	mkdirSync( join( pkg, '.node-aws-lambda' ), { recursive: true } );
-	writeFileSync( join( pkg, '.node-aws-lambda', 'config.json' ), JSON.stringify({ build: {} }) );
-	useFixture( pkg );
-	assert.throws( loadNodeAwsLambdaConfig, /must define a non-empty string at `build\.command`/ );
-});
-
-test( 'loadNodeAwsLambdaConfig: hard-error when build.command is empty string', () => {
-	const pkg = makePackageDirectory( 'nal-empty-command' );
-	mkdirSync( join( pkg, '.node-aws-lambda' ), { recursive: true } );
-	writeFileSync( join( pkg, '.node-aws-lambda', 'config.json' ), JSON.stringify({ build: { command: '   ' } }) );
-	useFixture( pkg );
-	assert.throws( loadNodeAwsLambdaConfig, /must define a non-empty string at `build\.command`/ );
-});
-
-test( 'loadNodeAwsLambdaConfig: returns { build: { command } } on valid input', () => {
-	const pkg = makePackageDirectory( 'nal-valid' );
-	mkdirSync( join( pkg, '.node-aws-lambda' ), { recursive: true } );
-	writeFileSync( join( pkg, '.node-aws-lambda', 'config.json' ), JSON.stringify({ build: { command: 'echo hi' } }) );
-	useFixture( pkg );
-	assert.deepEqual( loadNodeAwsLambdaConfig(), { build: { command: 'echo hi' } } );
-});
 
 
 //	-----------------------------
@@ -80,6 +45,20 @@ test( 'loadAwsFunctionConfig: hard-error when Environment.Variables is present',
 	);
 	useFixture( pkg );
 	assert.throws( loadAwsFunctionConfig, /must not define `Environment\.Variables`/ );
+});
+
+test( 'loadAwsFunctionConfig: hard-error when FunctionName is missing', () => {
+	const pkg = makePackageDirectory( 'aws-no-function-name' );
+	mkdirSync( join( pkg, '.lambda' ), { recursive: true } );
+	writeFileSync(
+		join( pkg, '.lambda', 'config.json' ),
+		JSON.stringify({
+			Handler: 'index.handler',
+			Runtime: 'nodejs24.x',
+		})
+	);
+	useFixture( pkg );
+	assert.throws( loadAwsFunctionConfig, /must define a non-empty string at `FunctionName`/ );
 });
 
 test( 'loadAwsFunctionConfig: strips Environment entirely even when Variables is absent', () => {

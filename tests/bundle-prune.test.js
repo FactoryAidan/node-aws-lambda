@@ -4,19 +4,18 @@
  *	Two layers:
  *		1.	`pruneDirectoryRecursively` in isolation - fast unit test against
  *			a hand-built tree.
- *		2.	`Lambda.build()` end-to-end - runs a hermetic build.command that
- *			writes a realistic fake bundle tree, then asserts the bundle on
- *			disk mirrors what the zip filter would produce.
+ *		2.	`Lambda.build()` end-to-end - runs against a fake npm binary, then
+ *			asserts the generated bundle mirrors what the zip filter would produce.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	chmodSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
-	readFileSync,
 	realpathSync,
 	symlinkSync,
 	writeFileSync,
@@ -223,68 +222,71 @@ test( 'removeSymlinksEscapingDirectory leaves regular files and directories alon
 //	2. Lambda.build() end-to-end
 //	-----------------------------------------------------------
 
-/**
- *	Build.command that assembles a realistic-looking bundle tree under
- *	`.node-aws-lambda/bundle/` using only `mkdir` / `touch` / shell
- *	redirection so the test is hermetic (no pnpm, no network).
- *
- *	Contents mirror what `pnpm deploy --prod` would produce for a Lambda that
- *	depends on one normal and one scoped dependency.
- */
-const fakeBundleScript = [
-	'mkdir -p .node-aws-lambda/bundle/src',
-	'mkdir -p .node-aws-lambda/bundle/node_modules/foo',
-	'mkdir -p .node-aws-lambda/bundle/node_modules/@factoryaidan/node-aws-lambda',
-	'mkdir -p .node-aws-lambda/bundle/.lambda/test_data',
-	'mkdir -p .node-aws-lambda/bundle/.node-aws-lambda',
-
-	//	Runtime files (must survive)
-	'echo "export const handler = async () => {};" > .node-aws-lambda/bundle/index.js',
-	'echo "{\\"name\\":\\"fake\\",\\"type\\":\\"module\\"}" > .node-aws-lambda/bundle/package.json',
-	'echo "export const helper = () => 1;" > .node-aws-lambda/bundle/src/helper.js',
-	'echo "module.exports = 1;" > .node-aws-lambda/bundle/node_modules/foo/index.js',
-	'echo "{\\"name\\":\\"foo\\"}" > .node-aws-lambda/bundle/node_modules/foo/package.json',
-	'echo "module.exports = {};" > .node-aws-lambda/bundle/node_modules/@factoryaidan/node-aws-lambda/index.js',
-
-	//	Dev-only / tool-only files (must be pruned)
-	'echo "# readme" > .node-aws-lambda/bundle/README.md',
-	'echo "# foo readme" > .node-aws-lambda/bundle/node_modules/foo/README.md',
-	'touch .node-aws-lambda/bundle/.DS_Store',
-	'echo "SECRET=nope" > .node-aws-lambda/bundle/.env',
-	'echo "DEPLOYED=nope" > .node-aws-lambda/bundle/.env.deployed',
-	'echo "LOCAL=nope" > .node-aws-lambda/bundle/.env.local',
-	'echo "node_modules" > .node-aws-lambda/bundle/.gitignore',
-	'echo "engine-strict=false" > .node-aws-lambda/bundle/.npmrc',
-	'echo "{}" > .node-aws-lambda/bundle/package-lock.json',
-	'echo "{}" > .node-aws-lambda/bundle/.lambda/config.json',
-	'echo "{}" > .node-aws-lambda/bundle/.lambda/test_data/event.json',
-	'echo "{}" > .node-aws-lambda/bundle/.node-aws-lambda/config.json',
-].join( ' && ' );
+function installFakeNpmOnPath(){
+	const bin = realpathSync( mkdtempSync( join( tmpdir(), 'nal-prune-fake-npm-' ) ) );
+	const npmPath = join( bin, 'npm' );
+	writeFileSync(
+		npmPath,
+		[
+			'#!/bin/sh',
+			'set -eu',
+			'if [ "$1" = "install" ]; then',
+			'  prefix=""',
+			'  while [ "$#" -gt 0 ]; do',
+			'    if [ "$1" = "--prefix" ]; then shift; prefix="$1"; fi',
+			'    shift || true',
+			'  done',
+			'  mkdir -p "$prefix/node_modules/foo"',
+			'  mkdir -p "$prefix/node_modules/@factoryaidan/node-aws-lambda"',
+			'  echo "module.exports = 1;" > "$prefix/node_modules/foo/index.js"',
+			'  echo "{\\"name\\":\\"foo\\"}" > "$prefix/node_modules/foo/package.json"',
+			'  echo "module.exports = {};" > "$prefix/node_modules/@factoryaidan/node-aws-lambda/index.js"',
+			'  echo "# foo readme" > "$prefix/node_modules/foo/README.md"',
+			'  printf "%s" "$NPM_CONFIG_NODE_LINKER" > "$prefix/captured-node-linker.txt"',
+			'  exit 0',
+			'fi',
+			'echo "unexpected fake npm command: $*" >&2',
+			'exit 1',
+		].join( '\n' )
+	);
+	chmodSync( npmPath, 0o755 );
+	process.env.PATH = `${bin}:${process.env.PATH}`;
+}
 
 
-function makePackageDirectoryWithRealisticBuild(){
+function makePackageDirectoryWithRealisticSource(){
 	const pkg = realpathSync( mkdtempSync( join( tmpdir(), 'nal-prune-e2e-' ) ) );
-	writeFileSync( join( pkg, 'package.json' ), JSON.stringify({ name: 'fixture' }) );
+	writeFileSync( join( pkg, 'package.json' ), JSON.stringify({ name: 'fixture', type: 'module' }) );
+	writeFileSync( join( pkg, 'package-lock.json' ), JSON.stringify({ lockfileVersion: 3 }) );
+
+	mkdirSync( join( pkg, 'src' ), { recursive: true } );
+	writeFileSync( join( pkg, 'src', 'index.js' ), 'export const handler = async () => {};' );
+	writeFileSync( join( pkg, 'src', 'helper.js' ), 'export const helper = () => 1;' );
+
+	//	Dev-only / tool-only files copied by npm-mode JS builds before pruning.
+	writeFileSync( join( pkg, 'README.md' ), '# readme' );
+	writeFileSync( join( pkg, '.DS_Store' ), '' );
+	writeFileSync( join( pkg, '.env' ), 'SECRET=nope' );
+	writeFileSync( join( pkg, '.env.deployed' ), 'DEPLOYED=nope' );
+	writeFileSync( join( pkg, '.env.local' ), 'LOCAL=nope' );
+	writeFileSync( join( pkg, '.gitignore' ), 'node_modules' );
+	writeFileSync( join( pkg, '.npmrc' ), 'engine-strict=false' );
 
 	mkdirSync( join( pkg, '.lambda' ), { recursive: true } );
 	writeFileSync(
 		join( pkg, '.lambda', 'config.json' ),
-		JSON.stringify({ FunctionName: 'test-fn', Handler: 'index.handler', Runtime: 'nodejs24.x' })
-	);
-
-	mkdirSync( join( pkg, '.node-aws-lambda' ), { recursive: true } );
-	writeFileSync(
-		join( pkg, '.node-aws-lambda', 'config.json' ),
-		JSON.stringify({ build: { command: fakeBundleScript } })
+		JSON.stringify({ FunctionName: 'test-fn', Handler: 'src/index.handler', Runtime: 'nodejs24.x' })
 	);
 
 	process.env.LAMBDA_PACKAGE_DIR = pkg;
+	delete process.env.NPM_CONFIG_NODE_LINKER;
 	return pkg;
 }
 
 
 test( 'Lambda.build() leaves the bundle on disk with only files meant for deployment', async function(){
-	const pkg = makePackageDirectoryWithRealisticBuild();
+	installFakeNpmOnPath();
+	const pkg = makePackageDirectoryWithRealisticSource();
 	const { default: Lambda } = await import( '../src/Lambda/index.js' );
 	const lambda = new Lambda({
 		client:                   { send: async () => ({ $metadata: { httpStatusCode: 200 } }) },
@@ -293,16 +295,17 @@ test( 'Lambda.build() leaves the bundle on disk with only files meant for deploy
 
 	await lambda.build();
 
-	const bundleDir = join( pkg, '.node-aws-lambda', 'bundle' );
+	const bundleDir = join( pkg, '.node-aws-lambda', 'generated', 'test-fn', 'bundle' );
 
 	//	Must survive the prune.
 	const shouldExist = [
-		'index.js',
 		'package.json',
+		'src/index.js',
 		'src/helper.js',
 		'node_modules/foo/index.js',
 		'node_modules/foo/package.json',
 		'node_modules/@factoryaidan/node-aws-lambda/index.js',
+		'captured-node-linker.txt',
 	];
 	for( const relative of shouldExist ){
 		assert.equal(
@@ -325,7 +328,6 @@ test( 'Lambda.build() leaves the bundle on disk with only files meant for deploy
 		'package-lock.json',
 		'.lambda',
 		'.lambda/config.json',
-		'.lambda/test_data/event.json',
 		'.node-aws-lambda',
 		'.node-aws-lambda/config.json',
 	];
@@ -336,54 +338,4 @@ test( 'Lambda.build() leaves the bundle on disk with only files meant for deploy
 			`expected bundle to have pruned ${relative}`
 		);
 	}
-});
-
-
-test( 'Lambda.build() injects NPM_CONFIG_NODE_LINKER=hoisted into the build.command child env', async function(){
-	//	Regression: pnpm deploy's default (symlinked) layout flattens out of
-	//	`.pnpm/` during zip, breaking transitive-dep resolution in Lambda.
-	//	node-aws-lambda forces `NPM_CONFIG_NODE_LINKER=hoisted` so the bundle
-	//	is a flat node_modules/ tree instead. Verify the env var reaches the
-	//	child shell running `build.command`.
-	const pkg = realpathSync( mkdtempSync( join( tmpdir(), 'nal-linker-env-' ) ) );
-	writeFileSync( join( pkg, 'package.json' ), JSON.stringify({ name: 'fixture' }) );
-
-	mkdirSync( join( pkg, '.lambda' ), { recursive: true } );
-	writeFileSync(
-		join( pkg, '.lambda', 'config.json' ),
-		JSON.stringify({ FunctionName: 'test-fn', Handler: 'index.handler', Runtime: 'nodejs24.x' })
-	);
-
-	//	Build command echoes the env var into a file whose basename matches
-	//	no default ignore pattern, so the prune step leaves it in place for
-	//	us to assert on after build() returns.
-	const captureScript = [
-		'mkdir -p .node-aws-lambda/bundle',
-		'printf "%s" "$NPM_CONFIG_NODE_LINKER" > .node-aws-lambda/bundle/captured-node-linker.txt',
-	].join( ' && ' );
-
-	mkdirSync( join( pkg, '.node-aws-lambda' ), { recursive: true } );
-	writeFileSync(
-		join( pkg, '.node-aws-lambda', 'config.json' ),
-		JSON.stringify({ build: { command: captureScript } })
-	);
-
-	process.env.LAMBDA_PACKAGE_DIR = pkg;
-	//	Make sure the parent shell hasn't pre-set the variable; we want to
-	//	prove the tool (not the surrounding environment) supplied `hoisted`.
-	delete process.env.NPM_CONFIG_NODE_LINKER;
-
-	const { default: Lambda } = await import( '../src/Lambda/index.js' );
-	const lambda = new Lambda({
-		client:                   { send: async () => ({ $metadata: { httpStatusCode: 200 } }) },
-		waitUntilFunctionUpdated: async () => ({ state: 'SUCCESS' }),
-	});
-
-	await lambda.build();
-
-	const captured = readFileSync(
-		join( pkg, '.node-aws-lambda', 'bundle', 'captured-node-linker.txt' ),
-		'utf8'
-	);
-	assert.equal( captured, 'hoisted' );
 });

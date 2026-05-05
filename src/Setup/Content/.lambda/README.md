@@ -16,8 +16,8 @@ This directory holds AWS-schema-adjacent configuration for a single Lambda funct
 -   `test_data/event.json`, `test_data/context.json` &mdash; arguments #1 and #2
     passed to your handler during `--do=execute`.
 
-## Tool configuration
+## Generated artifacts
 
-The build command lives in a sibling file at `../.node-aws-lambda/config.json`
-so `.lambda/config.json` can strictly conform to AWS's
-[`UpdateFunctionConfigurationCommandInput`](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/clients/client-lambda/interfaces/updatefunctionconfigurationcommandinput.html) schema.
+node-aws-lambda owns bundle generation from package metadata and `.lambda/config.json`.
+Generated output lives under `.node-aws-lambda/generated/<FunctionName>/` and can
+be deleted at any time.

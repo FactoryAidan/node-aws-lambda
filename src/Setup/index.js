@@ -17,7 +17,6 @@ import {
 const DIRECTORIES_TO_CREATE = [
 	'.lambda',
 	'.lambda/test_data',
-	'.node-aws-lambda',
 	'src',
 ];
 
@@ -29,7 +28,6 @@ const FILES_TO_CREATE = [
 	'.lambda/config.json',
 	'.lambda/test_data/context.json',
 	'.lambda/test_data/event.json',
-	'.node-aws-lambda/config.json',
 	'src/index.js',
 ];
 

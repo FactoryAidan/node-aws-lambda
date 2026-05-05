@@ -1,6 +1,6 @@
 /**
  *	Behavioral tests for the Lambda class:
- *		-	build() runs the user-defined build.command in packageDir
+ *		-	build() owns generated bundle construction
  *		-	deploy-all / deploy-code auto-build first
  *		-	deploy-configuration / deploy-variables do NOT build
  *		-	Environment is stripped from UpdateFunctionConfiguration payloads
@@ -10,6 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -21,27 +22,40 @@ import { join } from 'node:path';
 
 
 //	-----------------------------
-//	Fixture: fresh temp package with both config files.
+//	Fixture: fresh temp package with Lambda config.
 //	-----------------------------
-function makePackageDirectory({ buildCommand, awsConfigExtras = {} } = {}){
+function makePackageDirectory({ awsConfigExtras = {}, typeScript = false, lockfile = true } = {}){
 	const pkg = realpathSync( mkdtempSync( join( tmpdir(), 'nal-lambda-deploy-' ) ) );
-	writeFileSync( join( pkg, 'package.json' ), JSON.stringify({ name: 'fixture' }) );
+	writeFileSync( join( pkg, 'package.json' ), JSON.stringify({ name: 'fixture', type: 'module' }) );
+	if( lockfile ){
+		writeFileSync( join( pkg, 'package-lock.json' ), JSON.stringify({ lockfileVersion: 3 }) );
+	}
+
+	mkdirSync( join( pkg, 'src' ), { recursive: true } );
+	writeFileSync(
+		join( pkg, 'src', typeScript ? 'index.ts' : 'index.js' ),
+		'export const handler = async () => {};\n'
+	);
+
+	if( typeScript ){
+		writeFileSync(
+			join( pkg, 'tsconfig.json' ),
+			JSON.stringify({
+				compilerOptions: { rootDir: '.', outDir: '.node-aws-lambda/generated/test-fn/bundle' },
+				include: [ 'src/**/*' ],
+			})
+		);
+	}
 
 	mkdirSync( join( pkg, '.lambda' ), { recursive: true } );
 	writeFileSync(
 		join( pkg, '.lambda', 'config.json' ),
 		JSON.stringify({
 			FunctionName: 'test-fn',
-			Handler:      'index.handler',
+			Handler:      'src/index.handler',
 			Runtime:      'nodejs24.x',
 			...awsConfigExtras,
 		})
-	);
-
-	mkdirSync( join( pkg, '.node-aws-lambda' ), { recursive: true } );
-	writeFileSync(
-		join( pkg, '.node-aws-lambda', 'config.json' ),
-		JSON.stringify({ build: { command: buildCommand ?? 'echo noop' } })
 	);
 
 	process.env.LAMBDA_PACKAGE_DIR = pkg;
@@ -72,26 +86,67 @@ async function importLambdaClass(){
 }
 
 
+function installFakeNpmOnPath(){
+	const bin = realpathSync( mkdtempSync( join( tmpdir(), 'nal-fake-npm-bin-' ) ) );
+	const npmPath = join( bin, 'npm' );
+	writeFileSync(
+		npmPath,
+		[
+			'#!/bin/sh',
+			'set -eu',
+			'if [ "$1" = "install" ]; then',
+			'  prefix=""',
+			'  while [ "$#" -gt 0 ]; do',
+			'    if [ "$1" = "--prefix" ]; then shift; prefix="$1"; fi',
+			'    shift || true',
+			'  done',
+			'  mkdir -p "$prefix/node_modules/runtime-dep"',
+			'  echo "module.exports = {};" > "$prefix/node_modules/runtime-dep/index.js"',
+			'  exit 0',
+			'fi',
+			'if [ "$1" = "exec" ]; then',
+			'  out=""',
+			'  previous=""',
+			'  for argument in "$@"; do',
+			'    if [ "$previous" = "--outDir" ]; then out="$argument"; fi',
+			'    previous="$argument"',
+			'  done',
+			'  mkdir -p "$out/src"',
+			'  echo "export const handler = async () => {};" > "$out/src/index.js"',
+			'  exit 0',
+			'fi',
+			'echo "unexpected fake npm command: $*" >&2',
+			'exit 1',
+		].join( '\n' )
+	);
+	chmodSync( npmPath, 0o755 );
+	process.env.PATH = `${bin}:${process.env.PATH}`;
+}
+
+
 //	-----------------------------
 //	build()
 //	-----------------------------
-test( 'build() runs the configured build.command in packageDir', async () => {
-	const pkg = makePackageDirectory({ buildCommand: 'mkdir -p .node-aws-lambda/bundle && echo ok > .node-aws-lambda/bundle/marker' });
+test( 'build() creates JavaScript bundle under generated/<FunctionName>/bundle', async () => {
+	installFakeNpmOnPath();
+	const pkg = makePackageDirectory();
 	const { client } = createMockClient();
 	const Lambda = await importLambdaClass();
 	const lambda = new Lambda({ client, waitUntilFunctionUpdated: mockWaiter });
 
 	await lambda.build();
 
-	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'bundle', 'marker' ) ), true );
+	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'generated', 'test-fn', 'bundle', 'src', 'index.js' ) ), true );
+	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'generated', 'test-fn', 'bundle', 'node_modules', 'runtime-dep', 'index.js' ) ), true );
 });
 
-test( 'build() wipes an existing bundle directory before running build.command', async () => {
-	const pkg = makePackageDirectory({ buildCommand: 'mkdir -p .node-aws-lambda/bundle && echo post > .node-aws-lambda/bundle/post' });
+test( 'build() wipes an existing generated bundle directory before rebuilding', async () => {
+	installFakeNpmOnPath();
+	const pkg = makePackageDirectory();
 
 	//	Seed the bundle dir with a stale file that the build must erase.
-	mkdirSync( join( pkg, '.node-aws-lambda', 'bundle' ), { recursive: true } );
-	writeFileSync( join( pkg, '.node-aws-lambda', 'bundle', 'stale' ), 'leftover' );
+	mkdirSync( join( pkg, '.node-aws-lambda', 'generated', 'test-fn', 'bundle' ), { recursive: true } );
+	writeFileSync( join( pkg, '.node-aws-lambda', 'generated', 'test-fn', 'bundle', 'stale' ), 'leftover' );
 
 	const { client } = createMockClient();
 	const Lambda = await importLambdaClass();
@@ -99,16 +154,46 @@ test( 'build() wipes an existing bundle directory before running build.command',
 
 	await lambda.build();
 
-	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'bundle', 'stale' ) ), false, 'stale file should be deleted' );
-	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'bundle', 'post' ) ),  true,  'new file should be present' );
+	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'generated', 'test-fn', 'bundle', 'stale' ) ), false, 'stale file should be deleted' );
+	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'generated', 'test-fn', 'bundle', 'src', 'index.js' ) ), true, 'new file should be present' );
+});
+
+test( 'build() creates TypeScript bundle without copied .ts sources', async () => {
+	installFakeNpmOnPath();
+	const pkg = makePackageDirectory({ typeScript: true, awsConfigExtras: { Handler: 'src/index.handler' } });
+	const { client } = createMockClient();
+	const Lambda = await importLambdaClass();
+	const lambda = new Lambda({ client, waitUntilFunctionUpdated: mockWaiter });
+
+	await lambda.build();
+
+	const bundleDir = join( pkg, '.node-aws-lambda', 'generated', 'test-fn', 'bundle' );
+	assert.equal( existsSync( join( bundleDir, 'src', 'index.js' ) ), true );
+	assert.equal( existsSync( join( bundleDir, 'src', 'index.ts' ) ), false );
+	assert.equal( existsSync( join( bundleDir, 'tsconfig.json' ) ), false );
+	assert.equal( existsSync( join( bundleDir, 'package.json' ) ), true );
+	assert.equal( existsSync( join( bundleDir, 'node_modules', 'runtime-dep', 'index.js' ) ), true );
+});
+
+test( 'build() fails early when the generated bundle is missing the configured handler file', async () => {
+	installFakeNpmOnPath();
+	makePackageDirectory({ typeScript: true, awsConfigExtras: { Handler: 'index.handler' } });
+	const { client } = createMockClient();
+	const Lambda = await importLambdaClass();
+	const lambda = new Lambda({ client, waitUntilFunctionUpdated: mockWaiter });
+
+	await assert.rejects(
+		() => lambda.build(),
+		/Generated bundle is missing configured handler file[\s\S]*Handler: index\.handler/
+	);
 });
 
 
 //	-----------------------------
 //	deploy-configuration does NOT build and strips Environment
 //	-----------------------------
-test( 'deployConfiguration() does NOT run build.command', async () => {
-	const pkg = makePackageDirectory({ buildCommand: 'exit 1' });	//	would blow up if invoked
+test( 'deployConfiguration() does NOT build', async () => {
+	const pkg = makePackageDirectory();
 	const { client, capturedCommands } = createMockClient();
 	const Lambda = await importLambdaClass();
 	const lambda = new Lambda({ client, waitUntilFunctionUpdated: mockWaiter });
@@ -119,7 +204,18 @@ test( 'deployConfiguration() does NOT run build.command', async () => {
 	assert.equal( capturedCommands.length, 1 );
 
 	//	Bundle dir was never touched because build didn't run.
-	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'bundle' ) ), false );
+	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'generated', 'test-fn', 'bundle' ) ), false );
+});
+
+test( 'deployConfiguration() does not require package-manager detection', async () => {
+	makePackageDirectory({ lockfile: false });
+	const { client, capturedCommands } = createMockClient();
+	const Lambda = await importLambdaClass();
+	const lambda = new Lambda({ client, waitUntilFunctionUpdated: mockWaiter });
+
+	await lambda.deployConfiguration();
+
+	assert.equal( capturedCommands.length, 1 );
 });
 
 test( 'deployConfiguration() payload has Environment stripped', async () => {
@@ -173,8 +269,8 @@ test( 'deployVariables() pushes exactly { FunctionName, Environment: { Variables
 	assert.deepEqual( input.Environment.Variables, { KEY_A: 'value_a', KEY_B: 'value_b' } );
 });
 
-test( 'deployVariables() does NOT run build.command', async () => {
-	const pkg = makePackageDirectory({ buildCommand: 'exit 1' });
+test( 'deployVariables() does NOT build', async () => {
+	const pkg = makePackageDirectory();
 	writeFileSync( join( pkg, '.lambda', '.env.deployed' ), 'KEY=val\n' );
 	const { client, capturedCommands } = createMockClient();
 	const Lambda = await importLambdaClass();
@@ -183,18 +279,16 @@ test( 'deployVariables() does NOT run build.command', async () => {
 	await lambda.deployVariables();
 
 	assert.equal( capturedCommands.length, 1 );
-	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'bundle' ) ), false );
+	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'generated', 'test-fn', 'bundle' ) ), false );
 });
 
 
 //	-----------------------------
 //	deploy-code / deploy-all DO auto-build
 //	-----------------------------
-test( 'deployCode() runs build.command before uploading', async () => {
-	const pkg = makePackageDirectory({
-		//	Populate the bundle with an index.js so Zip has something to upload.
-		buildCommand: 'mkdir -p .node-aws-lambda/bundle && echo "export const handler = () => {}" > .node-aws-lambda/bundle/index.js',
-	});
+test( 'deployCode() builds before uploading', async () => {
+	installFakeNpmOnPath();
+	const pkg = makePackageDirectory();
 
 	const { client, capturedCommands } = createMockClient();
 	const Lambda = await importLambdaClass();
@@ -203,17 +297,16 @@ test( 'deployCode() runs build.command before uploading', async () => {
 	await lambda.deployCode();
 
 	//	The build ran (sentinel file present).
-	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'bundle', 'index.js' ) ), true );
+	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'generated', 'test-fn', 'bundle', 'src', 'index.js' ) ), true );
 
 	//	Exactly one UpdateFunctionCode command was sent.
 	assert.equal( capturedCommands.length, 1 );
 	assert.equal( capturedCommands[0].constructor.name, 'UpdateFunctionCodeCommand' );
 });
 
-test( 'deployAll() runs build.command and sends both config + code updates', async () => {
-	const pkg = makePackageDirectory({
-		buildCommand: 'mkdir -p .node-aws-lambda/bundle && echo "export const handler = () => {}" > .node-aws-lambda/bundle/index.js',
-	});
+test( 'deployAll() builds and sends both config + code updates', async () => {
+	installFakeNpmOnPath();
+	const pkg = makePackageDirectory();
 
 	const { client, capturedCommands } = createMockClient();
 	const Lambda = await importLambdaClass();
@@ -221,7 +314,7 @@ test( 'deployAll() runs build.command and sends both config + code updates', asy
 
 	await lambda.deployAll();
 
-	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'bundle', 'index.js' ) ), true );
+	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'generated', 'test-fn', 'bundle', 'src', 'index.js' ) ), true );
 	const sent = capturedCommands.map( c => c.constructor.name );
 	assert.deepEqual( sent, [ 'UpdateFunctionConfigurationCommand', 'UpdateFunctionCodeCommand' ] );
 

@@ -1,5 +1,27 @@
 # Version(s)
 
+### 🏷️`v0.0.4` - `2026-05`
+
+⚠️ **Breaking release.** node-aws-lambda now owns bundle construction.
+Checked-in `.node-aws-lambda/config.json` files and `build.command` are no
+longer required.
+
+Generated artifacts now live under:
+
+```text
+.node-aws-lambda/generated/<FunctionName>/
+├─ bundle/
+└─ deps/
+```
+
+JavaScript Lambdas are materialized into `bundle/`. TypeScript Lambdas are
+detected by a package-local `tsconfig.json`; compiled JavaScript is emitted into
+`bundle/`, production dependencies are staged in `deps/`, and only runtime
+artifacts are copied into the final bundle.
+
+Generated directory names are derived from `.lambda/config.json` `FunctionName`
+and sanitized into a single safe path segment.
+
 ### 🏷️`v0.0.3` - `2026-04`
 
 ⚠️ **Breaking release.** Upgrading from `0.0.2` requires filesystem and script

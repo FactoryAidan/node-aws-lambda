@@ -134,10 +134,10 @@ export function pruneDirectoryRecursively( directoryPath, patternStrings ){
  *		`<bundle>/node_modules/.pnpm/`. Inside `.pnpm/node_modules/` pnpm
  *		places a self-referential symlink for the deployed package itself
  *		(e.g. `<packageName> -> ../../../../..`), which resolves back to
- *		the *source* package directory on disk. That source directory
- *		contains `.node-aws-lambda/bundle/` — and therefore the same
- *		symlink again — so any tool that walks the tree (a subsequent
- *		`pnpm install`, an IDE indexer, `find`, etc.) will recurse
+ *		the *source* package directory on disk. If generated artifacts live
+ *		inside that source directory, the source can contain another generated
+ *		bundle with the same self-reference, so any tool that walks the tree
+ *		(a subsequent `pnpm install`, an IDE indexer, `find`, etc.) can recurse
  *		forever until it hits `ENAMETOOLONG`.
  *
  *		We cannot ask pnpm not to create the link (it's part of the

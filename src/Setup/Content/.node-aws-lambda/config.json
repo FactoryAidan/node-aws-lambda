@@ -1,5 +1,0 @@
-{
-	"build": {
-		"command": "echo 'define a build command in .node-aws-lambda/config.json that populates .node-aws-lambda/bundle/' && exit 1"
-	}
-}

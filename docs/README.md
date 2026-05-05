@@ -35,8 +35,6 @@ Then populate:
 -   `.lambda/config.json` — AWS function configuration. Conforms to
     [`UpdateFunctionConfigurationCommandInput`](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/clients/client-lambda/interfaces/updatefunctionconfigurationcommandinput.html).
     **Must not contain `Environment.Variables`**.
--   `.node-aws-lambda/config.json` — tool config. Must contain
-    `{ "build": { "command": "<shell command>" } }`.
 
 ### 3️⃣ Wire scripts
 
@@ -68,9 +66,6 @@ project/
 │   │   ├─ event.json
 │   │   └─ context.json
 │   └─ README.md
-├─ .node-aws-lambda/
-│   ├─ config.json                    👀 { build: { command: "..." } }
-│   └─ bundle/                        (produced by build.command, zipped for deploy)
 ├─ src/
 │   └─ index.js
 └─ package.json
@@ -78,11 +73,16 @@ project/
 
 # How does deploy work?
 
-`--do=build`, `--do=deploy-code`, and `--do=deploy-all` each run your
-`build.command` in the package directory after wiping
-`.node-aws-lambda/bundle/`. That command must leave a zippable tree in
-`.node-aws-lambda/bundle/` (including a `node_modules/` for any production
-dependencies). node-aws-lambda zips that tree and sends it to AWS.
+`--do=build`, `--do=deploy-code`, and `--do=deploy-all` each build a generated
+bundle under `.node-aws-lambda/generated/<FunctionName>/bundle/`, where
+`FunctionName` comes from `.lambda/config.json`. node-aws-lambda zips that tree
+and sends it to AWS.
+
+JavaScript packages are materialized directly into the generated bundle.
+TypeScript packages are detected by a package-local `tsconfig.json`; they are
+compiled into the generated bundle while production dependencies are staged
+under `.node-aws-lambda/generated/<FunctionName>/deps/` and copied into the
+final bundle.
 
 `--do=deploy-configuration` sends `.lambda/config.json` (minus `Environment`)
 to AWS. It does **not** build, and it does **not** touch
@@ -92,83 +92,19 @@ to AWS. It does **not** build, and it does **not** touch
 `Environment.Variables`. If the file is missing, the command hard-errors
 instead of silently clearing production variables.
 
-# `build.command` examples
+# Build defaults
 
-The `build.command` is free-form shell. Below are starting templates for
-common combinations. All of them end with a `.node-aws-lambda/bundle/`
-directory that node-aws-lambda can zip and upload.
+No `.node-aws-lambda/config.json` is required. The tool detects pnpm workspaces
+or `pnpm-lock.yaml` and uses `pnpm deploy --prod` to materialize production
+dependencies. Standalone npm packages are detected by `package-lock.json` and
+use `npm install --omit=dev` inside the generated artifact directories.
 
-## JavaScript
+Old pre-v0.0.4 generated directories such as `.node-aws-lambda/<FunctionName>/`
+or `.node-aws-lambda/bundle/` are disposable and can be deleted.
 
-### pnpm monorepo
-
-```json
-{
-  "build": {
-    "command": "pnpm deploy --filter . --prod .node-aws-lambda/bundle"
-  }
-}
-```
-
-`pnpm deploy --prod` materialises a self-contained tree (including real
-`node_modules/`, not symlinks) at the target path. Suitable for zipping.
-
-### npm (standalone or monorepo)
-
-```json
-{
-  "build": {
-    "command": "mkdir -p .node-aws-lambda/bundle && cp -R src package.json .node-aws-lambda/bundle/ && npm install --omit=dev --prefix .node-aws-lambda/bundle"
-  }
-}
-```
-
-### yarn (standalone or monorepo)
-
-```json
-{
-  "build": {
-    "command": "mkdir -p .node-aws-lambda/bundle && cp -R src package.json yarn.lock .node-aws-lambda/bundle/ && cd .node-aws-lambda/bundle && yarn install --production --frozen-lockfile"
-  }
-}
-```
-
-## TypeScript
-
-Every TypeScript Lambda has its own `tsconfig.json` that extends a repo-root
-`tsconfig.base.json` (see the monorepo docs), targeting `src/` as `rootDir`
-and `.node-aws-lambda/bundle/` as `outDir`. The Lambda's `Handler` stays
-`index.handler` because `tsc` emits `index.js` into the bundle.
-
-### pnpm monorepo + TypeScript
-
-```json
-{
-  "build": {
-    "command": "pnpm deploy --filter . --prod .node-aws-lambda/bundle && pnpm exec tsc --project tsconfig.json"
-  }
-}
-```
-
-### npm + TypeScript
-
-```json
-{
-  "build": {
-    "command": "mkdir -p .node-aws-lambda/bundle && cp -R package.json .node-aws-lambda/bundle/ && npm install --omit=dev --prefix .node-aws-lambda/bundle && npx tsc --project tsconfig.json"
-  }
-}
-```
-
-### yarn + TypeScript
-
-```json
-{
-  "build": {
-    "command": "mkdir -p .node-aws-lambda/bundle && cp package.json yarn.lock .node-aws-lambda/bundle/ && (cd .node-aws-lambda/bundle && yarn install --production --frozen-lockfile) && yarn tsc --project tsconfig.json"
-  }
-}
-```
+TypeScript Lambdas keep their source in `src/` and set package-local
+`compilerOptions.rootDir` to `"."` so compiled output preserves handler paths
+such as `src/index.handler`.
 
 # Local execution
 
@@ -178,11 +114,11 @@ npm run execute;
 
 What happens:
 
-1.  `build.command` runs (so you're executing the exact bundle you'd deploy).
+1.  The generated bundle is rebuilt.
 2.  `.lambda/.env.local` (if present) is loaded into `process.env` — without
     overriding existing shell vars.
-3.  The handler is imported from `.node-aws-lambda/bundle/` using the
-    `Handler` field from `.lambda/config.json`.
+3.  The handler is imported from `.node-aws-lambda/generated/<FunctionName>/bundle/`
+    using the `Handler` field from `.lambda/config.json`.
 4.  `.lambda/test_data/event.json` and `.lambda/test_data/context.json` are
     passed as the two arguments.
 

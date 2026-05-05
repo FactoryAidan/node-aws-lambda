@@ -1,4 +1,4 @@
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 
 import { resolvePackageDir } from '../Package/index.js';
@@ -7,49 +7,6 @@ import {
 	readFileAsText,
 } from '../System/index.js';
 import { ExpectedError } from '../Errors/index.js';
-
-
-/**
- *	Required per-package tool config: `.node-aws-lambda/config.json`
- *	Schema (strict):
- *		{
- *			"build": {
- *				"command": "<shell command>"
- *			}
- *		}
- *
- *	Missing file, malformed JSON, or missing/empty `build.command` is a hard error.
- *
- *	@return {{ build: { command: string } }}
- */
-export function loadNodeAwsLambdaConfig(){
-	const configPath = join( resolvePackageDir(), '.node-aws-lambda', 'config.json' );
-
-	if( !doesPathExist( configPath ) ){
-		throw new ExpectedError(
-			`node-aws-lambda requires a config file at: ${configPath}\n`
-			+ `Create it with the shape:\n`
-			+ `{ "build": { "command": "<shell command that populates .node-aws-lambda/bundle/>" } }`
-		);
-	}
-
-	let parsed;
-	try {
-		parsed = JSON.parse( readFileAsText( configPath ) );
-	}
-	catch( error ){
-		throw new ExpectedError( `Failed to parse ${configPath}: ${error.message}` );
-	}
-
-	const command = parsed?.build?.command;
-	if( typeof command !== 'string' || command.trim() === '' ){
-		throw new ExpectedError(
-			`${configPath} must define a non-empty string at \`build.command\`.`
-		);
-	}
-
-	return { build: { command } };
-}
 
 
 /**
@@ -88,6 +45,12 @@ export function loadAwsFunctionConfig(){
 		);
 	}
 
+	if( typeof parsed?.FunctionName !== 'string' || parsed.FunctionName.trim() === '' ){
+		throw new ExpectedError(
+			`${configPath} must define a non-empty string at \`FunctionName\`.`
+		);
+	}
+
 	//	Strip Environment entirely. AWS's Environment object only carries
 	//	Variables in write-mode, so removing it avoids any chance of a latent
 	//	field surviving into an UpdateFunctionConfiguration payload.
@@ -121,35 +84,69 @@ export function resolveLocalEnvFile(){
 
 
 /**
+ *	Location of the per-Lambda generated directory.
+ *
+ *	Generated output is always namespaced by AWS FunctionName so package
+ *	directory names can drift without changing deploy artifact locations.
+ *
+ *	@param {string} functionName
+ *	@return {string}
+ */
+export function resolveGeneratedDir( functionName ){
+	const packageDirectory = resolvePackageDir();
+	const workspaceRoot    = resolveWorkspaceRoot( packageDirectory );
+	const generatedRoot    = workspaceRoot ?? packageDirectory;
+	return join( generatedRoot, '.node-aws-lambda', 'generated', sanitizeGeneratedDirectoryName( functionName ) );
+}
+
+
+/**
+ *	Convert AWS Lambda FunctionName values into a single safe path segment.
+ *	Simple function names are preserved; ARNs / partial ARNs are flattened.
+ *
+ *	@param {string} functionName
+ *	@return {string}
+ */
+export function sanitizeGeneratedDirectoryName( functionName ){
+	if( typeof functionName !== 'string' || functionName.trim() === '' ){
+		throw new ExpectedError( '`FunctionName` must be a non-empty string.' );
+	}
+
+	const sanitized = functionName
+		.trim()
+		.replace( /[^a-zA-Z0-9._-]+/g, '_' )
+		.replace( /^_+|_+$/g, '' );
+
+	if( sanitized === '' ){
+		throw new ExpectedError(
+			`FunctionName '${functionName}' cannot be converted into a safe generated directory name.`
+		);
+	}
+
+	return sanitized;
+}
+
+
+/**
  *	Location of the per-Lambda bundle directory.
  *	`--do=build` populates this. `--do=deploy-code` / `--do=deploy-all`
  *	zip from here.
  *
- *	When the package lives inside a pnpm workspace the bundle is placed at
- *	`<workspaceRoot>/.node-aws-lambda/<basename(packageDir)>/`. Keeping the
- *	bundle *outside* the package's own source tree is the only reliable way
- *	to stop `pnpm deploy --filter . --prod <bundle>` from leaking a
- *	workspace-mirror ghost (`<pkg>/<workspace-relative-path>/<bundle-path>`)
- *	back into the source. See the comment in `Lambda.build()` for the
- *	full pnpm-deploy story.
- *
- *	When no workspace root is detected the bundle falls back to the legacy
- *	in-package location `<packageDir>/.node-aws-lambda/bundle/`. Single-package
- *	consumers don't trigger the workspace-mirror leak, so this remains safe.
- *
- *	No CLI override, no config field, no env-var.
- *
+ *	@param {string} functionName
  *	@return {string}
  */
-export function resolveBundleDir(){
-	const packageDirectory = resolvePackageDir();
-	const workspaceRoot    = resolveWorkspaceRoot( packageDirectory );
+export function resolveBundleDir( functionName ){
+	return join( resolveGeneratedDir( functionName ), 'bundle' );
+}
 
-	if( workspaceRoot ){
-		return join( workspaceRoot, '.node-aws-lambda', basename( packageDirectory ) );
-	}
-
-	return join( packageDirectory, '.node-aws-lambda', 'bundle' );
+/**
+ *	Location of the per-Lambda production dependency staging directory.
+ *
+ *	@param {string} functionName
+ *	@return {string}
+ */
+export function resolveDepsDir( functionName ){
+	return join( resolveGeneratedDir( functionName ), 'deps' );
 }
 
 
@@ -214,11 +211,13 @@ export function findNearestRootEnvFile( startDir = resolvePackageDir() ){
 
 
 export default {
-	loadNodeAwsLambdaConfig,
 	loadAwsFunctionConfig,
 	resolveDeployedEnvFile,
 	resolveLocalEnvFile,
+	resolveGeneratedDir,
+	sanitizeGeneratedDirectoryName,
 	resolveBundleDir,
+	resolveDepsDir,
 	resolveWorkspaceRoot,
 	resolveTestDataPaths,
 	findNearestRootEnvFile,
