@@ -95,9 +95,14 @@ instead of silently clearing production variables.
 # Build defaults
 
 No `.node-aws-lambda/config.json` is required. The tool detects pnpm workspaces
-or `pnpm-lock.yaml` and uses `pnpm deploy --prod` to materialize production
-dependencies. Standalone npm packages are detected by `package-lock.json` and
-use `npm install --omit=dev` inside the generated artifact directories.
+or `pnpm-lock.yaml` and uses `pnpm deploy --prod` internally to materialize
+production dependencies into the generated artifact directories. In pnpm
+workspaces, that internal deploy runs from the workspace root with an explicit
+package selector and an OS temporary staging directory, then copies the
+completed production tree into the generated target. Source packages do not
+receive transient `.node-aws-lambda/generated/...` mirror artifacts. Standalone
+npm packages are detected by `package-lock.json` and use `npm install
+--omit=dev` inside the generated artifact directories.
 
 Old pre-v0.0.4 generated directories such as `.node-aws-lambda/<FunctionName>/`
 or `.node-aws-lambda/bundle/` are disposable and can be deleted.

@@ -9,7 +9,7 @@ import {
 	writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 import { detectPackageManager } from '../src/Helpers/PackageManager/index.js';
 
@@ -24,12 +24,39 @@ function installFakeBinaryOnPath( name, script ){
 	const bin = realpathSync( mkdtempSync( join( tmpdir(), `nal-fake-${name}-` ) ) );
 	const binaryPath = join( bin, name );
 	writeFileSync( binaryPath, script );
+	writeFileSync( join( bin, `${name}.cmd` ), `@echo off\r\nnode "%~dp0\\${name}" %*\r\n` );
 	chmodSync( binaryPath, 0o755 );
-	process.env.PATH = `${bin}:${process.env.PATH}`;
+	process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
 
 	return function restorePath(){
 		process.env.PATH = originalPath;
 	};
+}
+
+
+function fakeNodeBinaryScript(){
+	return [
+		'#!/usr/bin/env node',
+		'const { mkdirSync, writeFileSync } = require( "node:fs" );',
+		'const { join } = require( "node:path" );',
+		'if( process.env.NAL_ARGS_FILE ){',
+		'	writeFileSync( process.env.NAL_ARGS_FILE, JSON.stringify( process.argv.slice( 2 ) ) );',
+		'}',
+		'if( process.env.NAL_CWD_FILE ){',
+		'	writeFileSync( process.env.NAL_CWD_FILE, process.cwd() );',
+		'}',
+		'if( process.env.NAL_ENV_FILE ){',
+		'	writeFileSync( process.env.NAL_ENV_FILE, process.env.NPM_CONFIG_NODE_LINKER ?? "" );',
+		'}',
+		'if( process.env.NAL_EXIT_CODE ){',
+		'	process.exit( Number( process.env.NAL_EXIT_CODE ) );',
+		'}',
+		'if( process.env.NAL_WRITE_PACKAGE_JSON !== "false" ){',
+		'	const target = process.argv.at( -1 );',
+		'	mkdirSync( target, { recursive: true } );',
+		'	writeFileSync( join( target, "package.json" ), "{}" );',
+		'}',
+	].join( '\n' );
 }
 
 
@@ -70,12 +97,7 @@ test( 'npm materializeProductionPackage runs production install against the targ
 
 	const restorePath = installFakeBinaryOnPath(
 		'npm',
-		[
-			'#!/bin/sh',
-			'set -eu',
-			'printf "%s" "$*" > "$NAL_ARGS_FILE"',
-			'printf "%s" "$NPM_CONFIG_NODE_LINKER" > "$NAL_ENV_FILE"',
-		].join( '\n' )
+		fakeNodeBinaryScript()
 	);
 
 	try {
@@ -86,8 +108,101 @@ test( 'npm materializeProductionPackage runs production install against the targ
 			NPM_CONFIG_NODE_LINKER: 'hoisted',
 		});
 
-		assert.equal( readFileSync( argsFile, 'utf8' ), `install --omit=dev --prefix ${target}` );
+		assert.deepEqual(
+			JSON.parse( readFileSync( argsFile, 'utf8' ) ),
+			[ 'install', '--omit=dev', '--prefix', target ]
+		);
 		assert.equal( readFileSync( envFile, 'utf8' ), 'hoisted' );
+	}
+	finally {
+		restorePath();
+	}
+});
+
+
+test( 'pnpm materializeProductionPackage runs workspace deploy from the workspace root', () => {
+	const root = makePackageDirectory();
+	const pkg = join( root, 'packages', 'lambda with spaces' );
+	const target = join( root, '.node-aws-lambda', 'generated', 'lambda with spaces', 'deps' );
+	const argsFile = join( root, 'pnpm-args.txt' );
+	const cwdFile = join( root, 'pnpm-cwd.txt' );
+
+	mkdirSync( pkg, { recursive: true } );
+	writeFileSync( join( root, 'pnpm-workspace.yaml' ), 'packages:\n  - packages/*\n' );
+	writeFileSync( join( pkg, 'package.json' ), JSON.stringify({ name: 'lambda-with-spaces' }) );
+
+	const restorePath = installFakeBinaryOnPath(
+		'pnpm',
+		fakeNodeBinaryScript()
+	);
+
+	try {
+		detectPackageManager( pkg ).materializeProductionPackage( target, {
+			...process.env,
+			NAL_ARGS_FILE: argsFile,
+			NAL_CWD_FILE:  cwdFile,
+		});
+
+		const args = JSON.parse( readFileSync( argsFile, 'utf8' ) );
+		assert.deepEqual( args.slice( 0, 4 ), [ '--filter', 'lambda-with-spaces', 'deploy', '--prod' ] );
+		assert.notEqual( args[ 4 ], target );
+		assert.match( args[ 4 ], /node-aws-lambda-pnpm-deploy-/ );
+		assert.equal( readFileSync( cwdFile, 'utf8' ), root );
+	}
+	finally {
+		restorePath();
+	}
+});
+
+
+test( 'pnpm workspace materialization fails if deploy produces no package metadata', () => {
+	const root = makePackageDirectory();
+	const pkg = join( root, 'packages', 'lambda' );
+	const target = join( root, '.node-aws-lambda', 'generated', 'lambda', 'deps' );
+
+	mkdirSync( pkg, { recursive: true } );
+	writeFileSync( join( root, 'pnpm-workspace.yaml' ), 'packages:\n  - packages/*\n' );
+	writeFileSync( join( pkg, 'package.json' ), JSON.stringify({ name: 'lambda' }) );
+
+	const restorePath = installFakeBinaryOnPath(
+		'pnpm',
+		fakeNodeBinaryScript()
+	);
+
+	try {
+		assert.throws(
+			() => detectPackageManager( pkg ).materializeProductionPackage( target, {
+				...process.env,
+				NAL_WRITE_PACKAGE_JSON: 'false',
+			}),
+			/pnpm deploy completed but did not produce a package\.json/
+		);
+	}
+	finally {
+		restorePath();
+	}
+});
+
+
+test( 'pnpm workspace materialization fails if a source generated mirror appears', () => {
+	const root = makePackageDirectory();
+	const pkg = join( root, 'packages', 'lambda' );
+	const target = join( root, '.node-aws-lambda', 'generated', 'lambda', 'deps' );
+
+	mkdirSync( join( pkg, '.node-aws-lambda', 'generated' ), { recursive: true } );
+	writeFileSync( join( root, 'pnpm-workspace.yaml' ), 'packages:\n  - packages/*\n' );
+	writeFileSync( join( pkg, 'package.json' ), JSON.stringify({ name: 'lambda' }) );
+
+	const restorePath = installFakeBinaryOnPath(
+		'pnpm',
+		fakeNodeBinaryScript()
+	);
+
+	try {
+		assert.throws(
+			() => detectPackageManager( pkg ).materializeProductionPackage( target, process.env ),
+			/pnpm deploy unexpectedly created a source-package generated mirror/
+		);
 	}
 	finally {
 		restorePath();
@@ -103,11 +218,7 @@ test( 'pnpm compileTypeScript runs tsc with the generated output directory', () 
 
 	const restorePath = installFakeBinaryOnPath(
 		'pnpm',
-		[
-			'#!/bin/sh',
-			'set -eu',
-			'printf "%s" "$*" > "$NAL_ARGS_FILE"',
-		].join( '\n' )
+		fakeNodeBinaryScript()
 	);
 
 	try {
@@ -116,7 +227,10 @@ test( 'pnpm compileTypeScript runs tsc with the generated output directory', () 
 			NAL_ARGS_FILE: argsFile,
 		});
 
-		assert.equal( readFileSync( argsFile, 'utf8' ), `exec tsc --project tsconfig.json --outDir ${target}` );
+		assert.deepEqual(
+			JSON.parse( readFileSync( argsFile, 'utf8' ) ),
+			[ 'exec', 'tsc', '--project', 'tsconfig.json', '--outDir', target ]
+		);
 	}
 	finally {
 		restorePath();
@@ -131,15 +245,15 @@ test( 'compileTypeScript wraps command failures with TypeScript guidance', () =>
 
 	const restorePath = installFakeBinaryOnPath(
 		'npm',
-		[
-			'#!/bin/sh',
-			'exit 17',
-		].join( '\n' )
+		fakeNodeBinaryScript()
 	);
 
 	try {
 		assert.throws(
-			() => detectPackageManager( pkg ).compileTypeScript( target, process.env ),
+			() => detectPackageManager( pkg ).compileTypeScript( target, {
+				...process.env,
+				NAL_EXIT_CODE: '17',
+			}),
 			/TypeScript compilation failed[\s\S]*typescript[\s\S]*npm exec -- tsc/
 		);
 	}

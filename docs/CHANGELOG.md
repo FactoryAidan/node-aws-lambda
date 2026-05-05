@@ -22,6 +22,20 @@ artifacts are copied into the final bundle.
 Generated directory names are derived from `.lambda/config.json` `FunctionName`
 and sanitized into a single safe path segment.
 
+#### Pnpm workspace deploy avoids source-package mirror artifacts
+
+Pnpm materialization now runs from the workspace root with an explicit package
+selector when the Lambda package is inside a pnpm workspace. Pnpm deploy writes
+to an OS temporary staging directory first, then node-aws-lambda copies the
+completed production tree into the generated target. Pnpm is no longer invoked
+against the source package or final workspace artifact path in a way that
+creates a package-local `.node-aws-lambda/generated/...` mirror that then has to
+be cleaned up.
+
+Package-manager commands are now executed with argument arrays instead of
+hand-built shell strings, with Windows `.cmd` launcher support preserved for
+npm/pnpm.
+
 ### 🏷️`v0.0.3` - `2026-04`
 
 ⚠️ **Breaking release.** Upgrading from `0.0.2` requires filesystem and script

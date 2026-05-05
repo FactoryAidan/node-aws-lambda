@@ -1,10 +1,14 @@
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 import { ExpectedError } from '../Errors/index.js';
 import { resolveWorkspaceRoot } from '../Config/index.js';
 import {
 	doesPathExist,
-	executeShellCommand,
+	copyPathRecursively,
+	createTemporaryDirectory,
+	executeCommand,
+	readFileAsText,
+	removeDirectoryRecursively,
 } from '../System/index.js';
 
 
@@ -32,23 +36,33 @@ class PackageManager {
 		this.packageDirectory = packageDirectory;
 	}
 
-	runCommand({ action, command, targetDirectory, environmentVariables, typeScript = false }){
+	runCommand({
+		action,
+		command,
+		args = [],
+		targetDirectory,
+		environmentVariables,
+		typeScript = false,
+		workingDirectory = this.packageDirectory,
+	}){
 		console.log( `📦 ${action} with ${this.name} -> ${targetDirectory}` );
 
 		try {
-			executeShellCommand( command, {
-				workingDirectory:     this.packageDirectory,
+			executeCommand( command, args, {
+				workingDirectory,
 				environmentVariables,
 			});
 		}
 		catch( error ){
+			const commandDescription = formatCommandForMessage( command, args );
+
 			if( typeScript ){
 				throw new ExpectedError(
 					`TypeScript compilation failed for ${this.packageDirectory}.\n`
 					+ `Make sure this Lambda declares \`typescript\` in devDependencies and that \`tsconfig.json\` is valid.\n`
 					+ `Package manager: ${this.name}\n`
 					+ `Target: ${targetDirectory}\n`
-					+ `Command: ${command}\n`
+					+ `Command: ${commandDescription}\n`
 					+ `Original error: ${error.message}`
 				);
 			}
@@ -57,7 +71,7 @@ class PackageManager {
 				`${action} failed for ${this.packageDirectory}.\n`
 				+ `Package manager: ${this.name}\n`
 				+ `Target: ${targetDirectory}\n`
-				+ `Command: ${command}\n`
+				+ `Command: ${commandDescription}\n`
 				+ `Original error: ${error.message}`
 			);
 		}
@@ -69,23 +83,100 @@ class PnpmPackageManager extends PackageManager {
 	name = 'pnpm';
 
 	materializeProductionPackage( targetDirectory, environmentVariables ){
+		const workspaceRoot = resolveWorkspaceRoot( this.packageDirectory );
+		if( workspaceRoot ){
+			this.#materializeWorkspaceProductionPackage( workspaceRoot, targetDirectory, environmentVariables );
+			return;
+		}
+
 		this.runCommand({
 			action:          'Materializing production package',
-			command:         `pnpm deploy --filter . --prod ${JSON.stringify( targetDirectory )}`,
+			command:         'pnpm',
+			args:            [
+				'--filter',
+				'.',
+				'deploy',
+				'--prod',
+				targetDirectory,
+			],
 			targetDirectory,
 			environmentVariables,
+			workingDirectory: this.packageDirectory,
 		});
+	}
+
+	#materializeWorkspaceProductionPackage( workspaceRoot, targetDirectory, environmentVariables ){
+		const stagingDirectory = createTemporaryDirectory( 'node-aws-lambda-pnpm-deploy-' );
+
+		try {
+			this.runCommand({
+				action:          'Materializing production package',
+				command:         'pnpm',
+				args:            [
+					'--filter',
+					this.#resolveWorkspacePackageSelector( workspaceRoot ),
+					'deploy',
+					'--prod',
+					stagingDirectory,
+				],
+				targetDirectory,
+				environmentVariables,
+				workingDirectory: workspaceRoot,
+			});
+
+			this.#assertPnpmDeployStagingOutput( stagingDirectory );
+			this.#assertWorkspaceMirrorWasNotCreated( workspaceRoot );
+			copyPathRecursively( stagingDirectory, targetDirectory );
+		}
+		finally {
+			removeDirectoryRecursively( stagingDirectory );
+		}
 	}
 
 	compileTypeScript( targetDirectory, environmentVariables ){
 		this.runCommand({
 			action:          'Compiling TypeScript',
-			command:         `pnpm exec tsc --project tsconfig.json --outDir ${JSON.stringify( targetDirectory )}`,
+			command:         'pnpm',
+			args:            [ 'exec', 'tsc', '--project', 'tsconfig.json', '--outDir', targetDirectory ],
 			targetDirectory,
 			environmentVariables,
 			typeScript:      true,
 		});
 	}
+
+	#resolveWorkspacePackageSelector( workspaceRoot ){
+		const packageName = readPackageName( this.packageDirectory );
+		if( packageName )	return packageName;
+
+		const relativePackagePath = relative( workspaceRoot, this.packageDirectory );
+		if( !relativePackagePath || relativePackagePath.startsWith( '..' ) )	return '.';
+
+		return `./${relativePackagePath.split( sep ).join( '/' )}`;
+	}
+
+	#assertPnpmDeployStagingOutput( stagingDirectory ){
+		if( !doesPathExist( join( stagingDirectory, 'package.json' ) ) ){
+			throw new ExpectedError(
+				`pnpm deploy completed but did not produce a package.json in its staging directory.\n`
+				+ `Staging directory: ${stagingDirectory}`
+			);
+		}
+	}
+
+	#assertWorkspaceMirrorWasNotCreated( workspaceRoot ){
+		const workspaceGeneratedMirror = join( this.packageDirectory, '.node-aws-lambda', 'generated' );
+
+		if( !doesPathExist( workspaceGeneratedMirror ) )	return;
+
+		throw new ExpectedError(
+			`pnpm deploy unexpectedly created a source-package generated mirror.\n`
+			+ `Package directory: ${this.packageDirectory}\n`
+			+ `Workspace root: ${workspaceRoot}\n`
+			+ `Unexpected path: ${workspaceGeneratedMirror}\n`
+			+ `node-aws-lambda expects pnpm workspace deploy to stage outside the workspace before copying into the generated target.`
+		);
+	}
+
 }
 
 
@@ -99,7 +190,8 @@ class NpmPackageManager extends PackageManager {
 	installProductionDependencies( targetDirectory, environmentVariables ){
 		this.runCommand({
 			action:          'Installing production dependencies',
-			command:         `npm install --omit=dev --prefix ${JSON.stringify( targetDirectory )}`,
+			command:         'npm',
+			args:            [ 'install', '--omit=dev', '--prefix', targetDirectory ],
 			targetDirectory,
 			environmentVariables,
 		});
@@ -108,12 +200,39 @@ class NpmPackageManager extends PackageManager {
 	compileTypeScript( targetDirectory, environmentVariables ){
 		this.runCommand({
 			action:          'Compiling TypeScript',
-			command:         `npm exec -- tsc --project tsconfig.json --outDir ${JSON.stringify( targetDirectory )}`,
+			command:         'npm',
+			args:            [ 'exec', '--', 'tsc', '--project', 'tsconfig.json', '--outDir', targetDirectory ],
 			targetDirectory,
 			environmentVariables,
 			typeScript:      true,
 		});
 	}
+}
+
+
+function readPackageName( packageDirectory ){
+	const packageJsonPath = join( packageDirectory, 'package.json' );
+	if( !doesPathExist( packageJsonPath ) )	return null;
+
+	try {
+		const parsed = JSON.parse( readFileAsText( packageJsonPath ) );
+		return typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : null;
+	}
+	catch( _ ){
+		return null;
+	}
+}
+
+
+function formatCommandForMessage( command, args ){
+	return [ command, ...args ].map( quoteCommandPart ).join( ' ' );
+}
+
+
+function quoteCommandPart( value ){
+	return /^[a-zA-Z0-9._/@:=+-]+$/.test( value )
+		? value
+		: JSON.stringify( value );
 }
 
 

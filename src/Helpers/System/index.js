@@ -8,6 +8,7 @@
 import {
 	cpSync,
 	existsSync,
+	mkdtempSync,
 	mkdirSync,
 	copyFileSync,
 	readdirSync,
@@ -15,7 +16,9 @@ import {
 	rmSync,
 	writeFileSync,
 } from 'node:fs';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 
 /**
@@ -52,6 +55,16 @@ export function copyFile( source, destination ){
  */
 export function copyPathRecursively( source, destination ){
 	cpSync( source, destination, { recursive: true, force: true } );
+}
+
+
+/**
+ *	Create a unique temporary directory.
+ *	@param {string} prefix
+ *	@return {string}
+ */
+export function createTemporaryDirectory( prefix ){
+	return mkdtempSync( join( tmpdir(), prefix ) );
 }
 
 /**
@@ -95,23 +108,27 @@ export function writeTextToFile( path, contents ){
 
 
 /**
- *	Execute a shell command synchronously, inheriting stdio by default so the
- *	user sees build output in real time.
+ *	Execute a command synchronously, inheriting stdio by default so the user
+ *	sees build output in real time. Callers pass arguments as an array so paths
+ *	with spaces do not depend on hand-written shell quoting. Windows uses a
+ *	shell so npm/pnpm `.cmd` launchers work.
  *
  *	@param {string} command
+ *	@param {string[]} [args]
  *	@param {Object} [options]
  *	@param {string} [options.workingDirectory]
  *	@param {Object} [options.environmentVariables] - Defaults to `process.env`.
  *	@param {boolean} [options.inheritStandardIo] - Defaults to `true`.
  */
-export function executeShellCommand( command, {
+export function executeCommand( command, args = [], {
 	workingDirectory,
 	environmentVariables,
 	inheritStandardIo = true,
 } = {} ){
-	execSync( command, {
+	execFileSync( command, args, {
 		cwd:   workingDirectory,
 		env:   environmentVariables ?? process.env,
+		shell: process.platform === 'win32',
 		stdio: inheritStandardIo ? 'inherit' : 'pipe',
 	});
 }
@@ -120,11 +137,12 @@ export function executeShellCommand( command, {
 export default {
 	removeDirectoryRecursively,
 	ensureDirectoryExists,
+	createTemporaryDirectory,
 	copyFile,
 	copyPathRecursively,
 	listDirectoryEntries,
 	doesPathExist,
 	readFileAsText,
 	writeTextToFile,
-	executeShellCommand,
+	executeCommand,
 };
