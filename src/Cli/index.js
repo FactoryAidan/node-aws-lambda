@@ -16,6 +16,7 @@ const acceptableDoArgumentValues = [
 	'deploy-configuration',
 	'deploy-variables',
 	'execute',
+	'fetch-variables',
 	'setup-local',
 ];
 
@@ -115,6 +116,14 @@ try {
 			console.log( response );
 			console.log( chalk.dim.green('\n☝️\tReturn Value (above)\t☝️\n') );
 			console.log( chalk.bold(`🏁 Local ƛFunction execution complete in '${chalk.bold.blue(elapsed_ms)} ms'.`) );
+			break;
+		}
+
+		case 'fetch-variables': {
+			const lambda = lambdaInstance();
+			console.log( chalk.bold('🎬 Cloud ƛFunction Environment.Variables fetch started...') );
+			await lambda.fetchVariables();
+			console.log( chalk.bold('🏁 Cloud ƛFunction Environment.Variables fetch complete.') );
 			break;
 		}
 

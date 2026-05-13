@@ -14,11 +14,14 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	realpathSync,
+	readdirSync,
 	writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import dotenv from 'dotenv';
 
 
 //	-----------------------------
@@ -63,12 +66,12 @@ function makePackageDirectory({ awsConfigExtras = {}, typeScript = false, lockfi
 }
 
 
-function createMockClient(){
+function createMockClient({ response } = {}){
 	const capturedCommands = [];
 	const client = {
 		send: async ( command ) => {
 			capturedCommands.push( command );
-			return { $metadata: { httpStatusCode: 200 } };
+			return response ?? { $metadata: { httpStatusCode: 200 } };
 		},
 	};
 	return { client, capturedCommands };
@@ -280,6 +283,67 @@ test( 'deployVariables() does NOT build', async () => {
 
 	assert.equal( capturedCommands.length, 1 );
 	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'generated', 'test-fn', 'bundle' ) ), false );
+});
+
+
+//	-----------------------------
+//	fetch-variables
+//	-----------------------------
+test( 'fetchVariables() gets function configuration and does NOT build', async () => {
+	const pkg				= makePackageDirectory();
+	const { client, capturedCommands }	= createMockClient({
+		response: { Environment: { Variables: { KEY: 'value' } } },
+	});
+	const Lambda				= await importLambdaClass();
+	const lambda				= new Lambda({ client, waitUntilFunctionUpdated: mockWaiter });
+
+	await lambda.fetchVariables();
+
+	assert.equal( capturedCommands.length, 1 );
+	assert.equal( capturedCommands[0].constructor.name, 'GetFunctionConfigurationCommand' );
+	assert.deepEqual( capturedCommands[0].input, { FunctionName: 'test-fn' } );
+	assert.equal( existsSync( join( pkg, '.node-aws-lambda', 'generated', 'test-fn', 'bundle' ) ), false );
+});
+
+test( 'fetchVariables() backs up existing deployed env and writes fetched dotenv with metadata comments', async () => {
+	const pkg			= makePackageDirectory();
+	const deployedEnvPath	= join( pkg, '.lambda', '.env.deployed' );
+	const variables		= {
+		B_KEY:		'two words',
+		A_KEY:		'line\nquoted "value"',
+		EMPTY_KEY: '',
+	};
+	writeFileSync( deployedEnvPath, 'OLD=local\n' );
+
+	const before		= Math.floor( Date.now() / 1000 );
+	const { client }	= createMockClient({
+		response: { Environment: { Variables: variables } },
+	});
+	const Lambda		= await importLambdaClass();
+	const lambda		= new Lambda({ client, waitUntilFunctionUpdated: mockWaiter });
+
+	await lambda.fetchVariables();
+	const after = Math.floor( Date.now() / 1000 );
+
+	const backupFiles = readdirSync( join( pkg, '.lambda' ) )
+		.filter( filename => /^\.env\.deployed\.backup-\d+$/.test( filename ) );
+	assert.equal( backupFiles.length, 1 );
+	assert.equal( readFileSync( join( pkg, '.lambda', backupFiles[0] ), 'utf8' ), 'OLD=local\n' );
+
+	const backupTimestamp	= Number( backupFiles[0].replace( '.env.deployed.backup-', '' ) );
+	assert.ok( backupTimestamp >= before );
+	assert.ok( backupTimestamp <= after );
+
+	const contents = readFileSync( deployedEnvPath, 'utf8' );
+	assert.match(
+		contents,
+		/^# Lambda FunctionName: test-fn\n# FetchedAtUTC: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\n\n/
+	);
+	assert.deepEqual( dotenv.parse( contents ), variables );
+	assert.deepEqual(
+		contents.trimEnd().split( '\n' ).slice( 3 ).filter( line => line.includes( '=' ) ).map( line => line.split( '=' )[0] ),
+		[ 'A_KEY', 'B_KEY', 'EMPTY_KEY' ]
+	);
 });
 
 

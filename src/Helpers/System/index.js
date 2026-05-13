@@ -13,6 +13,7 @@ import {
 	copyFileSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	writeFileSync,
 } from 'node:fs';
@@ -55,6 +56,16 @@ export function copyFile( source, destination ){
  */
 export function copyPathRecursively( source, destination ){
 	cpSync( source, destination, { recursive: true, force: true } );
+}
+
+
+/**
+ *	Rename a file or directory.
+ *	@param {string} source
+ *	@param {string} destination
+ */
+export function renamePath( source, destination ){
+	renameSync( source, destination );
 }
 
 
@@ -140,6 +151,7 @@ export default {
 	createTemporaryDirectory,
 	copyFile,
 	copyPathRecursively,
+	renamePath,
 	listDirectoryEntries,
 	doesPathExist,
 	readFileAsText,

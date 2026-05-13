@@ -1,0 +1,23 @@
+---
+description: Ask the human operator to run non-read-only CLI commands
+alwaysApply: true
+---
+
+# Human-Run CLI Commands
+
+Do not run CLI commands that are not strictly read-only.
+
+Cursor may run read-only inspection commands such as `ls`, `pwd`, `rg`, `git status`,
+`git diff`, and version checks. Before running any other command, assume it may fail
+or have side effects in Cursor.
+
+For any command that could modify files, install dependencies, change git state,
+start or stop services, run builds/tests, perform deployments, change permissions,
+write caches, access credentials, or depend on the local operator environment:
+
+1. Ask the human operator in chat to run the command.
+2. Include the exact command and working directory.
+3. Wait for the human operator to paste the output before continuing.
+
+Prefer this workflow because commands run by Cursor often fail in this repository,
+while the same commands run by the human operator succeed.

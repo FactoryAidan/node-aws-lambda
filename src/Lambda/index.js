@@ -1,11 +1,12 @@
 import {
+	GetFunctionConfigurationCommand,
 	LambdaClient,
 	UpdateFunctionCodeCommand,
 	UpdateFunctionConfigurationCommand,
 	waitUntilFunctionUpdated,
 } from '@aws-sdk/client-lambda';
 import FS from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import dotenv from 'dotenv';
 
 import Zip from '../Helpers/Zip/index.js';
@@ -31,7 +32,9 @@ import {
 	ensureDirectoryExists,
 	listDirectoryEntries,
 	readFileAsText,
+	renamePath,
 	removeDirectoryRecursively,
+	writeTextToFile,
 } from '../Helpers/System/index.js';
 import { ExpectedError } from '../Helpers/Errors/index.js';
 
@@ -339,7 +342,7 @@ class Lambda {
 	 *	Never builds. Never touches any other part of the function configuration.
 	 */
 	async deployVariables(){
-		const deployedEnvFilePath = resolveDeployedEnvFile();
+		const deployedEnvFilePath	= resolveDeployedEnvFile();
 
 		if( !doesPathExist( deployedEnvFilePath ) ){
 			throw new ExpectedError(
@@ -362,6 +365,57 @@ class Lambda {
 
 		console.log( "\t", '... waiting until AWS Lambda confirms the Environment.Variables update.', '⏱' );
 		return this.#waitUntilFunctionUpdated({ FunctionName: this.awsFunctionConfig.FunctionName });
+	}
+
+
+	/**
+	 *	Fetch ONLY `Environment.Variables` from AWS and overwrite
+	 *	`.lambda/.env.deployed`. Any existing file is first renamed to a
+	 *	timestamped backup so local edits are not silently destroyed.
+	 */
+	async fetchVariables(){
+		const functionName			= this.awsFunctionConfig.FunctionName;
+		const deployedEnvFilePath	= resolveDeployedEnvFile();
+		const command				= new GetFunctionConfigurationCommand({ FunctionName: functionName });
+
+		console.log( "\t", `... Fetching Environment.Variables from AWS Lambda '${functionName}'.` );
+		const response	= await this.client.send( command );
+		const variables	= response.Environment?.Variables ?? {};
+
+		ensureDirectoryExists( dirname( deployedEnvFilePath ) );
+
+		if( doesPathExist( deployedEnvFilePath ) ){
+			const backupPath = `${deployedEnvFilePath}.backup-${Math.floor( Date.now() / 1000 )}`;
+			renamePath( deployedEnvFilePath, backupPath );
+			console.log( "\t", `... Existing .env.deployed backed up to ${backupPath}` );
+		}
+
+		writeTextToFile(
+			deployedEnvFilePath,
+			this.#formatFetchedVariablesFile({
+				fetchedAt: new Date(),
+				functionName,
+				variables,
+			})
+		);
+
+		console.log( "\t", `... Wrote ${Object.keys(variables).length} Environment.Variables to ${deployedEnvFilePath}` );
+		return response;
+	}
+
+
+	#formatFetchedVariablesFile({ fetchedAt, functionName, variables }){
+		const lines = [
+			`# Lambda FunctionName: ${functionName}`,
+			`# FetchedAtUTC: ${fetchedAt.toISOString()}`,
+			'',
+		];
+
+		for( const key of Object.keys( variables ).sort() ){
+			lines.push( `${key}='${String( variables[key] ).replaceAll( "'", "\\'" )}'` );
+		}
+
+		return `${lines.join( '\n' )}\n`;
 	}
 
 
