@@ -79,6 +79,30 @@ class PackageManager {
 }
 
 
+//	Flags passed to every `pnpm deploy` so `workspace:*` dependencies land in
+//	the bundle as real, hoisted, symlink-free files that AWS Lambda can resolve
+//	at runtime.
+//
+//	-	`inject-workspace-packages=true`: from pnpm v10 onward, `pnpm deploy`
+//		refuses a workspace that has non-injected `workspace:*` dependencies
+//		(`ERR_PNPM_DEPLOY_NONINJECTED_WORKSPACE`) unless this is set. Injection
+//		materializes the workspace package's own files into the deploy output
+//		instead of leaving a symlink back into the monorepo source.
+//	-	`node-linker=hoisted`: without this, deploy emits pnpm's default
+//		symlinked `.pnpm` layout, which AWS Lambda's runtime cannot traverse.
+//		Hoisted produces a flat, real-file `node_modules/` — including
+//		transitive workspace dependencies.
+//
+//	These are passed as command flags, NOT environment variables: pnpm v11
+//	silently ignores `NPM_CONFIG_NODE_LINKER`. Passing them here means the
+//	consumer needs no `pnpm-workspace.yaml`/`.npmrc` changes, no `--legacy`
+//	deploy, and no pinning to an old pnpm.
+const PNPM_PRODUCTION_DEPLOY_FLAGS = [
+	'--config.inject-workspace-packages=true',
+	'--config.node-linker=hoisted',
+];
+
+
 class PnpmPackageManager extends PackageManager {
 	name = 'pnpm';
 
@@ -93,6 +117,7 @@ class PnpmPackageManager extends PackageManager {
 			action:          'Materializing production package',
 			command:         'pnpm',
 			args:            [
+				...PNPM_PRODUCTION_DEPLOY_FLAGS,
 				'--filter',
 				'.',
 				'deploy',
@@ -113,6 +138,7 @@ class PnpmPackageManager extends PackageManager {
 				action:          'Materializing production package',
 				command:         'pnpm',
 				args:            [
+					...PNPM_PRODUCTION_DEPLOY_FLAGS,
 					'--filter',
 					this.#resolveWorkspacePackageSelector( workspaceRoot ),
 					'deploy',

@@ -1,5 +1,45 @@
 # Version(s)
 
+### 🏷️`v0.0.5` - `2026-07`
+
+⚠️ **Breaking release.** Workspace (`workspace:*`) dependencies now bundle and
+run on modern pnpm (v10/v11), with no consumer configuration and no version
+pinning.
+
+#### `pnpm deploy` now requests injection + hoisting via command flags
+
+`build` / `execute` / `deploy-*` invoke `pnpm deploy` with two explicit flags:
+
+```text
+pnpm --config.inject-workspace-packages=true --config.node-linker=hoisted \
+     --filter <pkg> deploy --prod <target>
+```
+
+**Why.** Starting with pnpm v10, `pnpm deploy` **refuses** a workspace that has
+non-injected `workspace:*` dependencies (`ERR_PNPM_DEPLOY_NONINJECTED_WORKSPACE`)
+unless `inject-workspace-packages=true` is set. Even once it proceeds, pnpm's
+default `node-linker` emits a symlinked `.pnpm` layout that AWS Lambda's runtime
+cannot traverse. The two flags make pnpm materialize every `workspace:*`
+dependency — including transitive ones — as **real, hoisted, symlink-free files**
+in the bundle.
+
+**What changed from `v0.0.4`.** The previous release requested the hoisted
+layout via an `NPM_CONFIG_NODE_LINKER=hoisted` **environment variable**. pnpm
+v11 **silently ignores** that env var (and npm warns it is unknown), so on pnpm
+v10/v11 the bundle came out symlinked and workspace deps failed to resolve at
+runtime. The env var has been removed in favor of the command flags above, which
+pnpm honors on every supported version. No `--legacy` / `force-legacy-deploy`,
+no `pnpm-workspace.yaml` / `.npmrc` changes, and no `"packageManager"` pin to an
+old pnpm are required.
+
+#### Copy step preserves symlinks verbatim
+
+`copyPathRecursively` (the staging → bundle copy for pnpm workspaces) now passes
+`verbatimSymlinks: true`. The hoisted layout is normally symlink-free, so this is
+defensive: `cpSync`'s default rewrites a relative symlink to an absolute path
+rooted in the staging directory, which is deleted immediately after the copy —
+leaving any residual link dangling. Verbatim keeps the copy faithful.
+
 ### 🏷️`v0.0.4` - `2026-05`
 
 ⚠️ **Breaking release.** node-aws-lambda now owns bundle construction.

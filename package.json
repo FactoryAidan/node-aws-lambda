@@ -1,6 +1,6 @@
 {
   "name": "@factoryaidan/node-aws-lambda",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "A package to locally develop & test code meant to run as an AWS Lambda... and then easily deploy that code.",
   "main": "cli.js",
   "type": "module",

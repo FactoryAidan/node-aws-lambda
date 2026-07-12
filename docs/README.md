@@ -10,11 +10,11 @@ plain JavaScript or TypeScript.
 >   this package.
 
 ```bash
-pnpm add --save-dev https://github.com/FactoryAidan/node-aws-lambda.git#v0.0.3;
+pnpm add --save-dev "git+https://github.com/FactoryAidan/node-aws-lambda.git#v0.0.5";
 ```
 
 ```bash
-npm install --save-dev https://github.com/FactoryAidan/node-aws-lambda.git#v0.0.3;
+npm install --save-dev "git+https://github.com/FactoryAidan/node-aws-lambda.git#v0.0.5";
 ```
 
 ### 1️⃣ Make an AWS Lambda in the AWS console
@@ -103,6 +103,54 @@ completed production tree into the generated target. Source packages do not
 receive transient `.node-aws-lambda/generated/...` mirror artifacts. Standalone
 npm packages are detected by `package-lock.json` and use `npm install
 --omit=dev` inside the generated artifact directories.
+
+The internal pnpm deploy is invoked with
+`--config.inject-workspace-packages=true --config.node-linker=hoisted` so that
+local `workspace:*` dependencies — and their transitive workspace dependencies —
+are materialized into the bundle as real, hoisted, symlink-free files that AWS
+Lambda can resolve at runtime.
+
+## Local (`workspace:*`) dependencies in a pnpm workspace
+
+Local packages are consumed the normal pnpm way — no special setup:
+
+```jsonc
+// packages/my-lambda/package.json
+{
+  "dependencies": {
+    "@myscope/shared": "workspace:*"
+  }
+}
+```
+
+Requirements and notes:
+
+-   **pnpm v10 or newer.** node-aws-lambda passes the deploy flags pnpm needs to
+    inject and hoist workspace packages. Do **not** pin `"packageManager"` to a
+    pre-v10 pnpm, and do **not** enable `--legacy` / `force-legacy-deploy`
+    (that produces a symlinked layout Lambda can't load).
+-   No `inject-workspace-packages` or `node-linker` entry is needed in your
+    `pnpm-workspace.yaml` / `.npmrc`; the tool sets them per-command.
+-   Shared packages should expose their runtime files via `main` / `exports` and
+    a `files` allow-list so `pnpm deploy` packs the right tree.
+-   Recommended workspace hygiene — keep pnpm out of generated build output:
+    ```yaml
+    # pnpm-workspace.yaml
+    packages:
+      - 'src/functions/**'
+      - 'packages/*'
+      - '!**/.node-aws-lambda/**'
+      - '!**/node_modules/**'
+    ```
+
+Sanity check a bundle:
+
+```bash
+npm run execute        # workspace deps resolve if the handler runs
+# or inspect the generated tree:
+ls -la .node-aws-lambda/generated/<FunctionName>/bundle/node_modules/@myscope/
+#   real directories = good; symlinks = wrong pnpm version/mode
+```
 
 Old pre-v0.0.4 generated directories such as `.node-aws-lambda/<FunctionName>/`
 or `.node-aws-lambda/bundle/` are disposable and can be deleted.

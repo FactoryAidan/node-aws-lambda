@@ -1,3 +1,36 @@
+# Upgrade paths
+
+Version-to-version upgrade steps, newest first. **Maintainer convention:** every
+release that changes consumer-facing behavior adds a section here (what a
+consuming project must change to move onto it) and a corresponding entry in
+[`CHANGELOG.md`](./CHANGELOG.md) (what changed and why). This log starts at the
+`0.0.4 → 0.0.5` upgrade; earlier entries below were reconstructed and may be
+partial.
+
+---
+
+# Migration from `0.0.4` to `0.0.5`
+
+`0.0.5` fixes `workspace:*` local dependencies on modern pnpm. For most
+consumers there is nothing to change — just upgrade. If you had worked around
+the `0.0.4` breakage, undo those workarounds:
+
+1.  **Use pnpm v10+.** Remove any `"packageManager": "pnpm@9.x"` pin you added to
+    get workspace deps building; the tool now injects and hoists them itself.
+2.  **Drop `--legacy` / `force-legacy-deploy`.** If you set
+    `force-legacy-deploy=true` (or ran a legacy deploy) to get past
+    `ERR_PNPM_DEPLOY_NONINJECTED_WORKSPACE`, remove it — it produces a symlinked
+    layout Lambda cannot load. node-aws-lambda now passes
+    `--config.inject-workspace-packages=true --config.node-linker=hoisted`
+    itself.
+3.  If you relied on the tool exporting `NPM_CONFIG_NODE_LINKER=hoisted` into
+    your `build.command` environment, note it is no longer set (pnpm v11 ignored
+    it anyway). Set it yourself if some other tooling needs it.
+
+Verify with `npm run execute` (the handler should resolve its workspace deps) or
+by inspecting `.node-aws-lambda/generated/<FunctionName>/bundle/node_modules/` —
+workspace deps should be **real directories**, not symlinks.
+
 # Migration from `0.0.3` to `0.0.4`
 
 1.  Delete checked-in `.node-aws-lambda/config.json` files. Bundle generation is

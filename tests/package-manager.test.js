@@ -144,10 +144,50 @@ test( 'pnpm materializeProductionPackage runs workspace deploy from the workspac
 		});
 
 		const args = JSON.parse( readFileSync( argsFile, 'utf8' ) );
-		assert.deepEqual( args.slice( 0, 4 ), [ '--filter', 'lambda-with-spaces', 'deploy', '--prod' ] );
-		assert.notEqual( args[ 4 ], target );
-		assert.match( args[ 4 ], /node-aws-lambda-pnpm-deploy-/ );
+		assert.deepEqual(
+			args.slice( 0, 6 ),
+			[
+				'--config.inject-workspace-packages=true',
+				'--config.node-linker=hoisted',
+				'--filter',
+				'lambda-with-spaces',
+				'deploy',
+				'--prod',
+			]
+		);
+		assert.notEqual( args[ 6 ], target );
+		assert.match( args[ 6 ], /node-aws-lambda-pnpm-deploy-/ );
 		assert.equal( readFileSync( cwdFile, 'utf8' ), root );
+	}
+	finally {
+		restorePath();
+	}
+});
+
+
+test( 'pnpm deploy requests workspace injection and a hoisted node-linker', () => {
+	const pkg = makePackageDirectory();
+	const target = join( pkg, 'generated', 'bundle' );
+	const argsFile = join( pkg, 'pnpm-args.txt' );
+	writeFileSync( join( pkg, 'pnpm-lock.yaml' ), 'lockfileVersion: 9.0\n' );
+
+	const restorePath = installFakeBinaryOnPath(
+		'pnpm',
+		fakeNodeBinaryScript()
+	);
+
+	try {
+		detectPackageManager( pkg ).materializeProductionPackage( target, {
+			...process.env,
+			NAL_ARGS_FILE: argsFile,
+		});
+
+		const args = JSON.parse( readFileSync( argsFile, 'utf8' ) );
+		//	Flags must precede the `deploy` subcommand so pnpm treats them as config.
+		assert.ok( args.includes( '--config.inject-workspace-packages=true' ) );
+		assert.ok( args.includes( '--config.node-linker=hoisted' ) );
+		assert.ok( args.indexOf( '--config.inject-workspace-packages=true' ) < args.indexOf( 'deploy' ) );
+		assert.ok( args.indexOf( '--config.node-linker=hoisted' ) < args.indexOf( 'deploy' ) );
 	}
 	finally {
 		restorePath();

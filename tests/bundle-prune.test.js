@@ -242,7 +242,6 @@ function installFakeNpmOnPath(){
 			'  echo "{\\"name\\":\\"foo\\"}" > "$prefix/node_modules/foo/package.json"',
 			'  echo "module.exports = {};" > "$prefix/node_modules/@factoryaidan/node-aws-lambda/index.js"',
 			'  echo "# foo readme" > "$prefix/node_modules/foo/README.md"',
-			'  printf "%s" "$NPM_CONFIG_NODE_LINKER" > "$prefix/captured-node-linker.txt"',
 			'  exit 0',
 			'fi',
 			'echo "unexpected fake npm command: $*" >&2',
@@ -305,7 +304,6 @@ test( 'Lambda.build() leaves the bundle on disk with only files meant for deploy
 		'node_modules/foo/index.js',
 		'node_modules/foo/package.json',
 		'node_modules/@factoryaidan/node-aws-lambda/index.js',
-		'captured-node-linker.txt',
 	];
 	for( const relative of shouldExist ){
 		assert.equal(

@@ -51,11 +51,21 @@ export function copyFile( source, destination ){
 
 /**
  *	Copy a file or directory recursively, replacing the destination if needed.
+ *
+ *	`verbatimSymlinks` copies symlinks byte-for-byte instead of letting cpSync
+ *	resolve them to absolute paths rooted in `source`. The pnpm workspace deploy
+ *	stages into an OS temp dir that is deleted right after this copy; without
+ *	verbatim, any relative in-store symlink would be rewritten to the
+ *	soon-deleted staging path and then stripped as broken. The hoisted deploy
+ *	flags mean the tree is normally symlink-free anyway, so this is defensive:
+ *	it keeps the copy faithful for any residual links a complex dependency graph
+ *	leaves behind.
+ *
  *	@param {string} source
  *	@param {string} destination
  */
 export function copyPathRecursively( source, destination ){
-	cpSync( source, destination, { recursive: true, force: true } );
+	cpSync( source, destination, { recursive: true, force: true, verbatimSymlinks: true } );
 }
 
 

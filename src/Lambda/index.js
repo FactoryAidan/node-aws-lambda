@@ -198,13 +198,12 @@ class Lambda {
 
 
 	#buildEnvironmentVariables( extra = {} ){
-		//	Force a hoisted, symlink-free node_modules/ in generated artifacts.
-		//	pnpm's default symlinked layout works locally, but AWS Lambda's zip +
-		//	runtime can't traverse the same path. Hoisted layout gives Lambda a
-		//	plain node_modules/ tree.
+		//	The hoisted, symlink-free node_modules/ layout that AWS Lambda needs is
+		//	now requested via explicit `pnpm deploy` flags (see
+		//	PNPM_PRODUCTION_DEPLOY_FLAGS in Helpers/PackageManager) rather than an
+		//	`NPM_CONFIG_NODE_LINKER` env var, which pnpm v11 silently ignores.
 		return {
 			...process.env,
-			NPM_CONFIG_NODE_LINKER:     'hoisted',
 			NODE_AWS_LAMBDA_BUNDLE_DIR: this.bundleDirectory,
 			NODE_AWS_LAMBDA_DEPS_DIR:   this.depsDirectory,
 			...extra,
