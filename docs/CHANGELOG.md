@@ -29,8 +29,11 @@ v11 **silently ignores** that env var (and npm warns it is unknown), so on pnpm
 v10/v11 the bundle came out symlinked and workspace deps failed to resolve at
 runtime. The env var has been removed in favor of the command flags above, which
 pnpm honors on every supported version. No `--legacy` / `force-legacy-deploy`,
-no `pnpm-workspace.yaml` / `.npmrc` changes, and no `"packageManager"` pin to an
-old pnpm are required.
+no `inject-workspace-packages` / `node-linker` settings in your
+`pnpm-workspace.yaml` or `.npmrc`, and no `"packageManager"` pin to an old pnpm
+are required. (A monorepo still adds the usual `catalog:` and `packages:` entries
+to `pnpm-workspace.yaml` — see [`INTEGRATION.md`](./INTEGRATION.md); the point is
+that node-aws-lambda no longer needs *deploy-behavior* settings there.)
 
 #### Copy step preserves symlinks verbatim
 

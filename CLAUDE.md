@@ -43,12 +43,17 @@ node-aws-lambda@v0.0.5 in this project,"* do this:
 **not** use `--legacy`/`force-legacy-deploy` — see
 [pnpm requirements](#pnpm-requirements-read-this-before-a-monorepo-integration).
 
-**2. Install as a devDependency** in the package that IS the Lambda:
+**2. Install as a devDependency** in the package that IS the Lambda (not the
+workspace root):
 
 ```bash
 pnpm add -D "git+https://github.com/FactoryAidan/node-aws-lambda.git#v0.0.5"
 # or:  npm install --save-dev "git+https://github.com/FactoryAidan/node-aws-lambda.git#v0.0.5"
 ```
+
+In a pnpm monorepo with several Lambdas, prefer a pnpm **`catalog:`** entry so the
+version is pinned in one place instead of duplicated per package — see
+[`docs/INTEGRATION.md`](docs/INTEGRATION.md#1-install-as-a-devdependency-in-the-lambda-package).
 
 **3. Scaffold the per-Lambda files** from inside that package:
 
@@ -92,7 +97,7 @@ npm run execute   # builds the bundle and runs the handler against .lambda/test_
 
 For a pnpm monorepo with local `workspace:*` deps, also add the workspace
 excludes and confirm the bundle materializes real files — see
-[`docs/INTEGRATION.md`](docs/INTEGRATION.md#pnpm-workspace).
+[`docs/INTEGRATION.md`](docs/INTEGRATION.md#4-pnpm-workspace).
 
 ---
 

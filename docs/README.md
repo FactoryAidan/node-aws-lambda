@@ -6,8 +6,14 @@ plain JavaScript or TypeScript.
 
 # Getting started
 
+>   **This page is the single-Lambda quickstart** (the Lambda package is your
+>   project root). **For a pnpm monorepo** — multiple Lambdas and/or local
+>   `workspace:*` deps — follow [`INTEGRATION.md`](./INTEGRATION.md) instead: you
+>   install the tool per-Lambda-package (via a pnpm `catalog:` entry) and add a
+>   couple of `pnpm-workspace.yaml` entries.
+
 >   Assumes you already have a project folder, did `npm init;`, and installed
->   this package.
+>   this package as a devDependency of that package.
 
 ```bash
 pnpm add --save-dev "git+https://github.com/FactoryAidan/node-aws-lambda.git#v0.0.5";
@@ -47,6 +53,7 @@ Then populate:
     "deploy-code":          "node-aws-lambda --do=deploy-code",
     "deploy-configuration": "node-aws-lambda --do=deploy-configuration",
     "deploy-variables":     "node-aws-lambda --do=deploy-variables",
+    "fetch-variables":      "node-aws-lambda --do=fetch-variables",
     "execute":              "node-aws-lambda --do=execute",
     "setup-local":          "node-aws-lambda --do=setup-local"
   }

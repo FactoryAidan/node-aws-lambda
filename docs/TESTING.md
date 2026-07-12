@@ -3,7 +3,7 @@
 > **Audience: an AI agent (or engineer) adding or extending test coverage.** This
 > documents the test harness patterns so a future contributor can write a correct
 > test without reverse-engineering the existing ones. Read
-> [§6 known coverage gaps](#6-known-coverage-gaps--what-to-write-next) to see
+> [§8 known coverage gaps](#8-known-coverage-gaps--what-to-write-next) to see
 > where new tests are most valuable.
 
 ## 0. Run the suite
