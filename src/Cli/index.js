@@ -11,9 +11,11 @@ import { ExpectedError } from '../Helpers/Errors/index.js';
 //	Kebab-case only. No camelCase aliases. Unknown values error out.
 const acceptableDoArgumentValues = [
 	'build',
+	'compare-policy',
 	'deploy-all',
 	'deploy-code',
 	'deploy-configuration',
+	'deploy-policy',
 	'deploy-variables',
 	'execute',
 	'fetch-variables',
@@ -64,6 +66,14 @@ function lambdaInstance(){
 
 try {
 	switch( argv.do ){
+		case 'compare-policy': {
+			const lambda = lambdaInstance();
+			console.log( chalk.bold('🎬 Cloud ƛFunction resource-policy comparison started...') );
+			await lambda.comparePolicy();
+			console.log( chalk.bold('🏁 Cloud ƛFunction resource-policy comparison complete.') );
+			break;
+		}
+
 		case 'build': {
 			const lambda = lambdaInstance();
 			console.log( chalk.bold('🔨 Building Lambda bundle...') );
@@ -93,6 +103,14 @@ try {
 			console.log('🎬 Cloud ƛFunction configuration update started...');
 			await lambda.deployConfiguration();
 			console.log('🏁 Cloud ƛFunction configuration update complete.');
+			break;
+		}
+
+		case 'deploy-policy': {
+			const lambda = lambdaInstance();
+			console.log( chalk.bold('🎬 Cloud ƛFunction resource-policy update started...') );
+			await lambda.deployPolicy();
+			console.log( chalk.bold('🏁 Cloud ƛFunction resource-policy update complete.') );
 			break;
 		}
 

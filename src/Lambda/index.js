@@ -1,6 +1,9 @@
 import {
+	AddPermissionCommand,
 	GetFunctionConfigurationCommand,
+	GetPolicyCommand,
 	LambdaClient,
+	RemovePermissionCommand,
 	UpdateFunctionCodeCommand,
 	UpdateFunctionConfigurationCommand,
 	waitUntilFunctionUpdated,
@@ -21,6 +24,7 @@ import {
 	resolveDepsDir,
 	resolveDeployedEnvFile,
 	resolveLocalEnvFile,
+	resolvePolicyFile,
 	resolveTestDataPaths,
 	resolveWorkspaceRoot,
 } from '../Helpers/Config/index.js';
@@ -37,6 +41,15 @@ import {
 	writeTextToFile,
 } from '../Helpers/System/index.js';
 import { ExpectedError } from '../Helpers/Errors/index.js';
+import {
+	buildInterpolationVariables,
+	diffStatements,
+	formatStatementDiff,
+	interpolateStatement,
+	normalizeStatement,
+	translateRemoteStatement,
+	validatePolicyStatements,
+} from '../Helpers/Policy/index.js';
 
 
 class Lambda {
@@ -415,6 +428,228 @@ class Lambda {
 		}
 
 		return `${lines.join( '\n' )}\n`;
+	}
+
+
+	/**
+	 *	Resolve the interpolation variables from the LIVE function's ARN.
+	 *
+	 *	Deliberately re-fetched on every policy operation rather than cached or
+	 *	read from a file: the account id and region are then physically incapable
+	 *	of drifting from the function actually being written to.
+	 *
+	 *	@return {Promise<Object<string,string>>}
+	 */
+	async #resolveInterpolationVariables(){
+		const functionName = this.awsFunctionConfig.FunctionName;
+		const response     = await this.client.send(
+			new GetFunctionConfigurationCommand({ FunctionName: functionName })
+		);
+
+		if( !response?.FunctionArn ){
+			throw new ExpectedError(
+				`AWS did not return a FunctionArn for '${functionName}'.\n`
+				+ `Cannot resolve \${Region} / \${AccountId} without it.`
+			);
+		}
+
+		return buildInterpolationVariables( response.FunctionArn );
+	}
+
+
+	/**
+	 *	Read the live resource-based policy, translated into the shape that
+	 *	`.lambda/policy.json` authors.
+	 *
+	 *	A function with no policy yet raises ResourceNotFoundException rather
+	 *	than returning an empty document, so that case is normalised to `[]`.
+	 *
+	 *	@return {Promise<Array<Object>>}
+	 */
+	async #getRemotePolicy(){
+		const functionName = this.awsFunctionConfig.FunctionName;
+
+		let response;
+		try {
+			response = await this.client.send(
+				new GetPolicyCommand({ FunctionName: functionName })
+			);
+		}
+		catch( error ){
+			if( error?.name === 'ResourceNotFoundException' )	return { document: null, statements: [] };
+			throw error;
+		}
+
+		if( !response?.Policy )	return { document: null, statements: [] };
+
+		let document;
+		try {
+			//	AWS returns the policy document as a JSON *string*.
+			document = JSON.parse( response.Policy );
+		}
+		catch( error ){
+			throw new ExpectedError(
+				`AWS returned a resource policy for '${functionName}' that is not valid JSON: ${error.message}`
+			);
+		}
+
+		return {
+			//	The document EXACTLY as AWS stores it. Never rewritten, never
+			//	token-substituted - this is what gets snapshotted to disk.
+			document,
+			//	The same statements expressed in `AddPermission` terms, purely so
+			//	they can be compared against what we would send. Forward-only:
+			//	nothing derived here is ever written back to policy.json.
+			statements: ( document.Statement ?? [] ).map( translateRemoteStatement ),
+		};
+	}
+
+
+	/**
+	 *	Resolve the statements this package would send to AWS: the authored file,
+	 *	validated and interpolated.
+	 *
+	 *	@return {Promise<{ desired: Array<Object>, variables: Object }>}
+	 */
+	async #resolveDesiredPolicyStatements(){
+		const policyFilePath = resolvePolicyFile();
+
+		if( !doesPathExist( policyFilePath ) ){
+			throw new ExpectedError(
+				`This operation requires ${policyFilePath} to exist.\n`
+				+ `Refusing to act on the cloud resource-based policy without an explicit file.\n`
+				+ `Create it by hand - an empty array [] means "this function has no resource policy".\n`
+				+ `Run \`node-aws-lambda --do=compare-policy\` to see what is currently deployed.`
+			);
+		}
+
+		let parsed;
+		try {
+			parsed = JSON.parse( readFileAsText( policyFilePath ) );
+		}
+		catch( error ){
+			throw new ExpectedError( `Failed to parse ${policyFilePath}: ${error.message}` );
+		}
+
+		const authored  = validatePolicyStatements( parsed, policyFilePath );
+		const variables = await this.#resolveInterpolationVariables();
+
+		const desired = authored.map( statement => {
+			const interpolated = interpolateStatement( statement, variables );
+			delete interpolated.FunctionName;	//	always the live function; never sent from the file
+			return interpolated;
+		});
+
+		return { desired, variables };
+	}
+
+
+	/**
+	 *	Show how the authored policy differs from what is deployed, and change
+	 *	nothing anywhere - not the cloud, not `policy.json`.
+	 *
+	 *	Read-only by construction. This is also how you inspect statements the
+	 *	AWS console added on your behalf before a declarative deploy prunes them.
+	 */
+	async comparePolicy(){
+		const { desired, variables } = await this.#resolveDesiredPolicyStatements();
+
+		console.log( "\t", `... Interpolating with Region='${variables.Region}' AccountId='${variables.AccountId}'` );
+
+		const remote = await this.#getRemotePolicy();
+		const diff   = diffStatements( desired, remote.statements );
+
+		console.log( "\t", '... Resource policy diff (local -> cloud):' );
+		for( const line of formatStatementDiff( diff ) )	console.log( "\t", line );
+
+		if( diff.isIdentical ){
+			console.log( "\t", '... Cloud policy already matches the local file. A deploy would do nothing. ✅' );
+		}
+		else {
+			console.log(
+				"\t",
+				`... A deploy would apply: ${diff.added.length} added, ${diff.changed.length} replaced, ${diff.removed.length} removed.`
+			);
+		}
+
+		console.log( "\t", '... Nothing was written. This operation never modifies the cloud or policy.json.' );
+		return { isIdentical: diff.isIdentical, diff, remoteDocument: remote.document };
+	}
+
+
+	/**
+	 *	Make the function's resource-based policy match `.lambda/policy.json`
+	 *	exactly - additions, replacements AND removals.
+	 *
+	 *	The comparison is literal-to-literal: the authored file is interpolated
+	 *	into exactly what would be sent, and measured against what AWS actually
+	 *	holds. Nothing is ever inferred back the other way, and `policy.json` is
+	 *	never written to by this or any other operation.
+	 *
+	 *	Declarative pruning is safe because nothing is lost: AWS's own policy
+	 *	document is snapshotted verbatim before any destructive call.
+	 *
+	 *	No-ops hard: when the live policy already matches, nothing is snapshotted
+	 *	and nothing is sent. That is a safety property, not an optimisation -
+	 *	Lambda has no PutPolicy, so changing a statement means RemovePermission
+	 *	followed by AddPermission, and there is a brief window in between where
+	 *	the permission does not exist. Skipping identical deploys never opens it.
+	 */
+	async deployPolicy(){
+		const policyFilePath = resolvePolicyFile();
+		const functionName   = this.awsFunctionConfig.FunctionName;
+
+		const { desired, variables } = await this.#resolveDesiredPolicyStatements();
+
+		console.log( "\t", `... Interpolating with Region='${variables.Region}' AccountId='${variables.AccountId}'` );
+
+		const remote = await this.#getRemotePolicy();
+		const diff   = diffStatements( desired, remote.statements );
+
+		console.log( "\t", '... Resource policy diff (local -> cloud):' );
+		for( const line of formatStatementDiff( diff ) )	console.log( "\t", line );
+
+		if( diff.isIdentical ){
+			console.log( "\t", '... Cloud policy already matches. Nothing written, no snapshot taken. ✅' );
+			return { changed: false, diff };
+		}
+
+		//	Snapshot AWS's document EXACTLY as AWS returned it, before anything
+		//	destructive. Deliberately not converted into policy.json's shape:
+		//	a faithful record of what was really there beats a lossy one, and a
+		//	differently-named file cannot be mistaken for a deployable input.
+		if( remote.document !== null ){
+			const snapshotPath = `${policyFilePath.replace( /\.json$/, '' )}.aws-snapshot-${Math.floor( Date.now() / 1000 )}.json`;
+			writeTextToFile( snapshotPath, `${JSON.stringify( remote.document, null, '\t' )}\n` );
+			console.log( "\t", `... Live cloud policy snapshotted verbatim to ${snapshotPath}` );
+		}
+
+		//	Replacements are a remove followed by an add; Lambda has no update.
+		const toRemove = [ ...diff.removed, ...diff.changed.map( entry => entry.from ) ];
+		const toAdd    = [ ...diff.added,   ...diff.changed.map( entry => entry.to   ) ];
+
+		for( const statement of toRemove ){
+			console.log( "\t", `... RemovePermission '${statement.StatementId}'` );
+			await this.client.send( new RemovePermissionCommand({
+				FunctionName: functionName,
+				StatementId:  statement.StatementId,
+			}) );
+		}
+
+		for( const statement of toAdd ){
+			console.log( "\t", `... AddPermission '${statement.StatementId}'` );
+			await this.client.send( new AddPermissionCommand({
+				FunctionName: functionName,
+				...normalizeStatement( statement ),
+			}) );
+		}
+
+		console.log(
+			"\t",
+			`... Policy updated: ${diff.added.length} added, ${diff.changed.length} replaced, ${diff.removed.length} removed.`
+		);
+
+		return { changed: true, diff };
 	}
 
 

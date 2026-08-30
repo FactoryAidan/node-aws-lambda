@@ -1,0 +1,9 @@
+[
+	{
+		"FunctionName": "${FunctionName}",
+		"StatementId": "AllowEventBridgeRuleInvoke",
+		"Action": "lambda:InvokeFunction",
+		"Principal": "events.amazonaws.com",
+		"SourceArn": "arn:aws:events:${Region}:${AccountId}:rule/*"
+	}
+]

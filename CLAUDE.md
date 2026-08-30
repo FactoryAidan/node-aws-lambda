@@ -84,10 +84,14 @@ overwrites existing files).
 ```
 
 **5. Fill in config + credentials.** Edit `.lambda/config.json` (set
-`FunctionName` and `Handler`; the AWS function must already exist). Put deploy-time
-AWS credentials in a `.env` at the repo root (the tool walks up from the package
-dir to find it). **Never** put `Environment.Variables` in `.lambda/config.json`
-(it is a hard load-time error).
+`FunctionName` and `Handler`; the AWS function must already exist). Provide
+deploy-time AWS **credentials and a region** — via a `.env` at the repo root (the
+tool walks up from the package dir to find it) or the machine-level `~/.aws/`
+files / `AWS_PROFILE`. Region and credentials resolve independently; a missing
+region surfaces first as a bare `Error: Region is missing` (set `AWS_REGION` or
+`region` in `~/.aws/config`). Full reference:
+[`docs/README.md`](docs/README.md#aws-credentials--region). **Never** put
+`Environment.Variables` in `.lambda/config.json` (it is a hard load-time error).
 
 **6. Verify locally** before touching the cloud:
 

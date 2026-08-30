@@ -26,6 +26,7 @@ const FILES_TO_CREATE = [
 	'.lambda/.env.local.example',
 	'.lambda/README.md',
 	'.lambda/config.json',
+	'.lambda/policy.json.example',
 	'.lambda/test_data/context.json',
 	'.lambda/test_data/event.json',
 	'src/index.js',

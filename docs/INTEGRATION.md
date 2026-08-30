@@ -1,4 +1,4 @@
-# Integration guide — wiring `node-aws-lambda@v0.0.5` into a project
+# Integration guide — wiring `node-aws-lambda@v0.0.6` into a project
 
 > **Audience: an AI agent (or engineer) adding this package to a project.** This
 > is a mechanical, decision-by-decision guide. Follow it top to bottom. It assumes
@@ -84,7 +84,9 @@ Add to the Lambda package's `package.json`:
     "deploy-code":          "node-aws-lambda --do=deploy-code",
     "deploy-configuration": "node-aws-lambda --do=deploy-configuration",
     "deploy-variables":     "node-aws-lambda --do=deploy-variables",
+    "deploy-policy":        "node-aws-lambda --do=deploy-policy",
     "fetch-variables":      "node-aws-lambda --do=fetch-variables",
+    "compare-policy":       "node-aws-lambda --do=compare-policy",
     "setup-local":          "node-aws-lambda --do=setup-local"
   }
 }
@@ -123,7 +125,13 @@ AWS_SECRET_ACCESS_KEY=...
 AWS_REGION=us-east-2
 # AWS_SESSION_TOKEN=...   # only for short-lived creds
 ```
-(Or use `AWS_PROFILE`, or any source in the AWS SDK default credential chain.)
+A project `.env` is optional — you can instead keep credentials and region in the
+machine-level `~/.aws/credentials` / `~/.aws/config` files (or `AWS_PROFILE`, an
+IAM role, SSO — any source in the AWS SDK default chain). **Region and credentials
+resolve independently**; a missing region surfaces first as `Error: Region is
+missing`, which you can fix with `AWS_REGION` in `.env` or `region = <r>` in
+`~/.aws/config`. Full reference: the **AWS credentials & region** section of
+[`README.md`](README.md#aws-credentials--region).
 
 Add to `.gitignore`:
 ```gitignore
@@ -255,7 +263,8 @@ npm run deploy-variables    # pushes .lambda/.env.deployed
 | `removed broken symlink … @scope/x` then `Cannot find package '@scope/x'` | Legacy/symlinked deploy layout | Remove `--legacy`/`force-legacy-deploy` and any `pnpm@9` pin. |
 | Handler works on `execute` but fails cold-start in AWS | Non-hoisted `node_modules` shipped | Upgrade to ≥ 0.0.5; verify `bundle/node_modules/<dep>` are real dirs. |
 | `must not define Environment.Variables` | `Environment.Variables` in `config.json` | Move them to `.lambda/.env.deployed`; push with `--do=deploy-variables`. |
-| Credentials error | No `.env` found / bad creds | Put creds in a repo-root `.env`, or set `AWS_PROFILE`. Re-run with `--verbose`. |
+| `Error: Region is missing` | No region set (fails before credentials; no CLI hint) | `AWS_REGION` in `.env`, or `region = <r>` in `~/.aws/config`. |
+| Credentials error | No `.env` found / bad creds | Put creds in a repo-root `.env` or `~/.aws/credentials`, or set `AWS_PROFILE`. Re-run with `--verbose`. |
 | `pnpm` walks forever / `ENAMETOOLONG` | Missing workspace excludes | Add `!**/.node-aws-lambda/**` and `!**/node_modules/**` to `packages:`. |
 
 Deeper diagnosis: [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).

@@ -95,12 +95,23 @@ itself errors or emits symlinks, the issue is pnpm config/version.
 - **Fix:** set `compilerOptions.rootDir: "."`; confirm `Handler` is
   `"<path-without-.js>.<exportName>"` (e.g. `src/index.handler`).
 
+### `Error: Region is missing`
+- **Cause:** the AWS SDK resolved no region. Region is resolved **independently of
+  credentials and fails first** — you hit this before any credentials error.
+  Unlike the credentials error, the CLI prints this one **bare**, with no hint.
+- **Fix:** set a region in any one place: `AWS_REGION=<r>` in the project `.env`;
+  `region = <r>` under `[default]` (or `[profile <name>]`) in `~/.aws/config`; or
+  export `AWS_REGION` / `AWS_DEFAULT_REGION`. Full setup: the **AWS credentials &
+  region** section of [`README.md`](README.md#aws-credentials--region).
+
 ### Credentials error (`CredentialsProviderError`, "could not load credentials")
-- **Cause:** no usable AWS credentials in the SDK chain.
+- **Cause:** region resolved, but no usable AWS credentials in the SDK chain.
+  (If you haven't set a region yet, you'll see `Region is missing` first — fix
+  that before this appears.)
 - **Fix:** put creds in a `.env` at the repo root (the tool walks up from the
-  package dir, stopping at `$HOME`), or `export AWS_PROFILE=<name>`, or rely on an
-  IAM role / SSO. Re-run with `--verbose` — the hint says whether a `.env` was
-  found and loaded.
+  package dir, stopping at `$HOME`), in `~/.aws/credentials`, `export AWS_PROFILE=<name>`,
+  or rely on an IAM role / SSO. Re-run with `--verbose` — the hint says whether a
+  `.env` was found and loaded.
 
 ### `pnpm install` / IDE / `find` hangs or hits `ENAMETOOLONG`
 - **Cause:** pnpm is walking node-aws-lambda's generated build output, whose

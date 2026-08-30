@@ -1,5 +1,105 @@
 # Version(s)
 
+### 🏷️`v0.0.6` - `2026-08`
+
+Additive release. Nothing existing changes behaviour; no migration is required.
+
+#### Resource-based policies are now managed declaratively
+
+Two new operations manage a function's resource-based policy — who is allowed
+to invoke it:
+
+| `--do`             | Effect                                                |
+| :----------------- | :---------------------------------------------------- |
+| `deploy-policy`    | Make AWS match `.lambda/policy.json` exactly (prunes)  |
+| `compare-policy`   | Show the difference and change nothing, anywhere       |
+
+**No operation ever writes to `.lambda/policy.json`.** It is an input only. The
+data flow is one-way — local file to cloud — and there is deliberately no
+command that overwrites your authored file with cloud state.
+
+Neither runs as part of `deploy-all`. This follows `deploy-variables`: security-
+relevant remote state must never be rewritten as a side effect of a routine
+code deploy.
+
+`.lambda/policy.json` is a JSON array of
+[`AddPermissionRequest`](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/client/lambda/command/AddPermissionCommand/)
+objects, minus the fields a human does not author:
+
+-   `RevisionId` — an optimistic-concurrency token, not content.
+-   `Qualifier` — selects *which* policy is written (a version or alias has its
+    own), so it is a call-level concern rather than statement content.
+
+`FunctionName` **is** accepted, but only as the literal string
+`"${FunctionName}"`. It is kept visible so the file reads clearly; a real name
+there is a hard load-time error, because `.lambda/config.json` remains the
+single source of truth for it. This mirrors the existing refusal to let
+`Environment.Variables` live in `config.json`.
+
+#### Interpolation variables (node-aws-lambda's own, not AWS's)
+
+`policy.json` values support `${...}` tokens. These are **not** an AWS feature —
+AWS never sees them. They are substituted locally before any API call:
+
+| Variable          | Source                |
+| :---------------- | :-------------------- |
+| `${FunctionName}` | `.lambda/config.json` |
+| `${Region}`       | Live ARN              |
+| `${AccountId}`    | Live ARN              |
+
+That is the whole set, and deliberately so. A `${Partition}` was prototyped and
+cut: its value `aws` is short enough to match inside unrelated text such as the
+service principal `events.amazonaws.com`, and no consumer of this tool is on
+`aws-cn` or `aws-us-gov`. A `${FunctionArn}` was cut as well — `SourceArn`
+identifies whatever is *calling* the function, never the function itself.
+
+The values come from a `GetFunctionConfiguration` call issued before **every**
+policy operation, rather than from a cached or configured value — so the region
+and account id are structurally incapable of drifting from the function actually
+being written to. It also means an account id never has to be committed.
+
+An unrecognised token is a hard error rather than a literal passed through to
+AWS, so a typo'd `${AccountID}` fails loudly instead of shipping a broken ARN.
+
+Interpolation is one-way by design. An earlier draft of this release could
+substitute literals back into `${...}` tokens so cloud state could be written
+into `policy.json`; it was removed before release. Deciding which literals in a
+live policy "were" variables is a heuristic, and it was writing those guesses
+into a file the user authored — one bad match silently rewrote the service
+principal `events.amazonaws.com`. Comparison is literal-to-literal instead:
+the authored file is interpolated into exactly what would be sent, and measured
+against what AWS actually holds.
+
+#### Declarative, but never lossy
+
+`deploy-policy` prunes statements that `.lambda/policy.json` does not list —
+including ones the AWS console silently added when you wired up a trigger.
+Three guarantees make that safe:
+
+1.  AWS's policy document is snapshotted **verbatim** to
+    `.lambda/policy.aws-snapshot-<unix>.json` before any destructive call —
+    in AWS's own shape, not converted into `policy.json`'s, and named so it
+    cannot be mistaken for a deployable input. Skipped when the remote policy
+    is empty; there is nothing to lose.
+2.  The full diff is printed before anything is sent.
+3.  **An identical policy performs no write and takes no backup.** This is a
+    safety property rather than an optimisation. Lambda exposes no `PutPolicy`,
+    so replacing a statement is `RemovePermission` followed by `AddPermission`,
+    with a brief window where the permission does not exist. Skipping unchanged
+    deploys never opens that window.
+
+`compare-policy` runs the identical comparison and then stops, writing nothing
+to the cloud or to disk.
+
+#### Internal
+
+-   New `src/Helpers/Policy/` module: interpolation, authored-file validation,
+    live-statement translation, and diffing. All pure, all one-way.
+-   `GetPolicy` raises `ResourceNotFoundException` rather than returning an
+    empty document when a function has no policy yet; that is normalised to an
+    empty statement list.
+-   `setup-local` now scaffolds `.lambda/policy.json.example`.
+
 ### 🏷️`v0.0.5` - `2026-07`
 
 ⚠️ **Breaking release.** Workspace (`workspace:*`) dependencies now bundle and

@@ -84,6 +84,19 @@ export function resolveLocalEnvFile(){
 
 
 /**
+ *	Hardcoded location of the per-Lambda resource-based policy file.
+ *	Read by `--do=deploy-policy` and `--do=compare-policy`. Never written to
+ *	by the tool - it is an input only.
+ *	No CLI override, no env-var override, no legacy fallback.
+ *
+ *	@return {string}
+ */
+export function resolvePolicyFile(){
+	return join( resolvePackageDir(), '.lambda', 'policy.json' );
+}
+
+
+/**
  *	Location of the per-Lambda generated directory.
  *
  *	Generated output is always namespaced by AWS FunctionName so package
@@ -219,6 +232,7 @@ export default {
 	resolveBundleDir,
 	resolveDepsDir,
 	resolveWorkspaceRoot,
+	resolvePolicyFile,
 	resolveTestDataPaths,
 	findNearestRootEnvFile,
 };

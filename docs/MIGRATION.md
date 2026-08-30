@@ -9,6 +9,37 @@ partial.
 
 ---
 
+# Migration from `0.0.5` to `0.0.6`
+
+Nothing to do. `0.0.6` is purely additive — existing files, scripts and
+behaviour are unchanged.
+
+To start managing the resource-based policy with it:
+
+1.  Add the two scripts to `package.json`:
+    ```json
+    "deploy-policy":  "node-aws-lambda --do=deploy-policy",
+    "compare-policy": "node-aws-lambda --do=compare-policy"
+    ```
+2.  Write `.lambda/policy.json` by hand. An empty array `[]` is valid and means
+    "this function has no resource policy".
+3.  See what a deploy would do, without doing it:
+    ```bash
+    node-aws-lambda --do=compare-policy
+    ```
+4.  Deploy when the diff looks right. Re-running `deploy-policy` with no changes
+    is a verified no-op — no write, no snapshot.
+
+⚠️ `deploy-policy` is **declarative**: it removes statements not present in
+`.lambda/policy.json`, including any the AWS console added for you when wiring
+up a trigger. Run `compare-policy` first and copy anything worth keeping into
+the file. AWS's document is snapshotted verbatim to
+`.lambda/policy.aws-snapshot-<unix>.json` before any destructive call, so a
+mistake is recoverable — but looking first avoids the surprise entirely.
+
+Note there is no `fetch-policy`. `.lambda/policy.json` is an input the tool
+never writes to; cloud state is shown to you, never merged into your file.
+
 # Migration from `0.0.4` to `0.0.5`
 
 `0.0.5` fixes `workspace:*` local dependencies on modern pnpm. For most
